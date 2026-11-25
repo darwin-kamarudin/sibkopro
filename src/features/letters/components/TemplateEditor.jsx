@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Editor } from '@tinymce/tinymce-react';
 import { 
     Plus, Save, Trash2, Edit3, ArrowLeft, LayoutTemplate, 
@@ -8,6 +8,8 @@ import {
 import { collection, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../../../common/config/firebase';
 import { getKopSuratHTML, getTandaTanganHTML } from '../utils/letterUtils';
+import { useFormDraft } from '../../../common/hooks/useFormDraft';
+import DraftStatusBar from '../../../common/components/DraftStatusBar';
 
 const TemplateEditor = ({ templates, user, settings }) => {
     const editorRef = useRef(null);
@@ -17,6 +19,32 @@ const TemplateEditor = ({ templates, user, settings }) => {
     
     // State untuk Modal Panduan
     const [showGuideModal, setShowGuideModal] = useState(false);
+
+    // Auto-save draf template surat (Tahap 2)
+    const draftKey = `letter_template:${user?.id || 'anon'}:${editingTemplate?.id || 'new'}`;
+    const draftPayload = useMemo(() => ({
+        tempTitle,
+        tempBody,
+    }), [tempTitle, tempBody]);
+
+    const {
+        hasDraft,
+        savedAt,
+        status: draftStatus,
+        restoreDraft,
+        clearDraft,
+    } = useFormDraft(draftKey, draftPayload, {
+        debounceMs: 1200,
+        enabled: Boolean(editingTemplate),
+        shouldSave: (val) => Boolean(val?.tempTitle?.trim() || val?.tempBody?.trim()),
+    });
+
+    const handleRestoreTemplateDraft = () => {
+        const saved = restoreDraft();
+        if (!saved || typeof saved !== 'object') return;
+        if (typeof saved.tempTitle === 'string') setTempTitle(saved.tempTitle);
+        if (typeof saved.tempBody === 'string') setTempBody(saved.tempBody);
+    };
 
     // --- DAFTAR VARIABEL ---
     const AVAILABLE_VARIABLES = [
@@ -85,6 +113,7 @@ const TemplateEditor = ({ templates, user, settings }) => {
                 await addDoc(collection(db, 'letter_templates'), payload);
                 alert(isGlobal ? "Template Global (Admin) berhasil disimpan" : "Template Pribadi berhasil disimpan");
             }
+            clearDraft();
             setEditingTemplate(null);
             setTempTitle('');
             setTempBody('');
@@ -243,6 +272,19 @@ const TemplateEditor = ({ templates, user, settings }) => {
                             </div>
                         </div>
 
+                        {(hasDraft || draftStatus !== 'idle') && (
+                            <div className="px-3 pt-2 bg-slate-50">
+                                <DraftStatusBar
+                                    hasDraft={hasDraft}
+                                    savedAt={savedAt}
+                                    status={draftStatus}
+                                    onRestore={handleRestoreTemplateDraft}
+                                    onClear={clearDraft}
+                                    label="Draf Template"
+                                />
+                            </div>
+                        )}
+
                         <div className="flex-1 overflow-hidden relative bg-slate-100 p-0 md:p-2">
                             <div className="h-full rounded-lg overflow-hidden shadow-inner border border-slate-300">
                                 <Editor
@@ -334,7 +376,7 @@ const TemplateEditor = ({ templates, user, settings }) => {
                                             // 4. Menu Perataan Teks (Alignment) - BARU
                                             editor.ui.registry.addNestedMenuItem('table_alignment_menu', {
                                                 text: 'Perataan Teks (Alignment)',
-                                                icon: 'align-left', // Icon bawaan TinyMCE
+                                                icon: 'align-left',
                                                 getSubmenuItems: () => [
                                                     { type: 'header', text: 'Horizontal' },
                                                     { type: 'menuitem', text: 'Rata Kiri', icon: 'align-left', onAction: () => editor.execCommand('JustifyLeft') },

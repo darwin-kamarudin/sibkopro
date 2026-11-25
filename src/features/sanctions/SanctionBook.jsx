@@ -1,20 +1,22 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-    Search, ShieldAlert, FileText, CheckCircle2,
-    ChevronLeft, ChevronRight, MousePointerClick, Info,
-    Calendar, User
-} from 'lucide-react';
+import { Search, ShieldAlert, FileText, CheckCircle2, ChevronLeft, ChevronRight, MousePointerClick, Info, Calendar, User, Printer } from 'lucide-react';
 import PointHistoryModal from '../points/components/PointHistoryModal';
 import SanctionDetailModal from './components/SanctionDetailModal';
 import { hitungStatusPasal, severityPasal, spIndex } from '../../common/utils/tataTertib';
+import {
+    createCaseContext,
+    CASE_SOURCE_MODULES,
+    CASE_SUGGESTED_ACTIONS,
+} from '../../common/utils/caseContext';
+import { useModalCetakRoute } from '../../common/hooks/useModalCetakRoute';
 
 const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib, sanctionMode = 'poin' }) => {
     const isPasal = sanctionMode === 'pasal';
     const tataPasal = tataTertib?.pasal || [];
     const tataSp = tataTertib?.spRules || [];
     const navigate = useNavigate();
-    
+
     // State Filter
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedClass, setSelectedClass] = useState('');
@@ -22,15 +24,22 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
 
     // State Pagination
     const [currentPage, setCurrentPage] = useState(1);
-    const itemsPerPage = 10; 
+    const itemsPerPage = 10;
 
     // --- STATE MODAL ---
     const [selectedStudentForHistory, setSelectedStudentForHistory] = useState(null);
     const [selectedStudentForDetail, setSelectedStudentForDetail] = useState(null);
+    const [autoPreviewBuku, setAutoPreviewBuku] = useState(false);
+
+    // Sinkronisasi URL turunan /modal-cetak untuk modal riwayat & cetak
+    useModalCetakRoute(!!selectedStudentForHistory, () => {
+        setAutoPreviewBuku(false);
+        setSelectedStudentForHistory(null);
+    });
 
     // --- 1. LOGIKA UTAMA ---
     const processedData = useMemo(() => {
-        setCurrentPage(1); // Reset halaman saat filter berubah
+        setCurrentPage(1);
 
         const classes = [...new Set(students.map(s => s.class))].sort();
 
@@ -62,11 +71,11 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                     severity: sev
                 };
             }
-            
+
             const vTotal = studentLogs
                 .filter(l => l.type === 'violation')
                 .reduce((acc, curr) => acc + parseInt(curr.value || 0), 0);
-            
+
             const aTotal = studentLogs
                 .filter(l => l.type === 'achievement')
                 .reduce((acc, curr) => acc + parseInt(curr.value || 0), 0);
@@ -74,7 +83,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
             const netScore = vTotal - aTotal;
 
             let activeRule = sanctionRules
-                .sort((a,b) => b.max - a.max)
+                .sort((a, b) => b.max - a.max)
                 .find(rule => netScore >= rule.min && netScore <= rule.max);
 
             let severity = 'safe';
@@ -93,13 +102,13 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
             return {
                 ...student,
                 netScore,
-                violationTotal: vTotal, 
+                violationTotal: vTotal,
                 achievementTotal: aTotal,
                 violationCount: studentLogs.filter(l => l.type === 'violation').length,
                 lastViolationDate: studentLogs
                     .filter(l => l.type === 'violation')
-                    .sort((a,b) => new Date(b.date) - new Date(a.date))[0]?.date || null,
-                activeRule: activeRule, 
+                    .sort((a, b) => new Date(b.date) - new Date(a.date))[0]?.date || null,
+                activeRule: activeRule,
                 activeSanction: activeRule.penalty || "Dalam Pembinaan",
                 sanctionRange: activeRule.max > 0 ? `${activeRule.min}-${activeRule.max}` : "-",
                 severity
@@ -126,15 +135,36 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
 
     // --- Handlers ---
     const handleCreateLetter = (student) => {
-        navigate('/letters', { 
-            state: { 
+        const summaryParts = [
+            `Status sanksi: ${student.activeSanction}`,
+            isPasal
+                ? `Rekap pasal: ${student.sanctionRange}`
+                : `Akumulasi poin: ${student.netScore}`,
+            student.violationCount > 0 ? `Jumlah pelanggaran: ${student.violationCount}x` : null,
+        ].filter(Boolean);
+
+        const caseCtx = createCaseContext({
+            studentId: student.id,
+            studentName: student.name,
+            studentClass: student.class,
+            sourceModule: CASE_SOURCE_MODULES.SANCTIONS,
+            incidentDate: student.lastViolationDate || undefined,
+            summary: summaryParts.join(' | '),
+            pointTotal: isPasal ? null : student.netScore,
+            suggestedAction: CASE_SUGGESTED_ACTIONS.LETTER,
+        });
+
+        navigate('/surat', {
+            state: {
                 preSelectedStudentId: student.id,
-                suggestedTemplateKeyword: student.activeSanction 
-            } 
+                suggestedTemplateKeyword: student.activeSanction,
+                caseContext: caseCtx,
+            }
         });
     };
 
-    const handleViewPoints = (student) => setSelectedStudentForHistory(student);
+    const handleViewPoints = (student) => { setAutoPreviewBuku(false); setSelectedStudentForHistory(student); };
+    const handleCetakBuku = (student) => { setAutoPreviewBuku(false); setSelectedStudentForHistory(student); };
     const handleViewDetail = (student) => setSelectedStudentForDetail(student);
 
     const getStatusBadge = (severity, text) => {
@@ -152,19 +182,19 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
     };
 
     return (
-        <div className="p-4 md:p-6 max-w-7xl mx-auto h-[calc(100vh-64px)] flex flex-col">
-            
+        <div className="p-4 md:p-6 w-full h-[calc(100vh-64px)] flex flex-col">
+
             {/* HEADER & STATS (Responsive Grid) */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-4 md:mb-6 gap-4 flex-shrink-0">
                 <div>
                     <h1 className="text-xl md:text-2xl font-bold text-slate-800 flex items-center gap-2">
-                        <ShieldAlert className="text-red-600"/> Buku Sanksi
+                        <ShieldAlert className="text-red-600" /> Buku Sanksi
                     </h1>
                     <p className="text-slate-500 text-xs md:text-sm mt-1">
                         Monitoring poin & status sanksi.
                     </p>
                 </div>
-                
+
                 {/* Stats Cards (Grid on Mobile for better fit) */}
                 <div className="grid grid-cols-2 gap-3 w-full md:w-auto">
                     <div className="bg-red-50 border border-red-100 px-3 py-2 rounded-lg text-center">
@@ -185,17 +215,17 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
             {/* FILTER TOOLBAR (Stack on Mobile) */}
             <div className="bg-white p-3 md:p-4 rounded-xl border border-slate-200 shadow-sm mb-4 flex flex-col md:flex-row gap-3 items-center flex-shrink-0">
                 <div className="relative flex-1 w-full">
-                    <Search className="absolute left-3 top-2.5 text-slate-400" size={18}/>
-                    <input 
-                        type="text" 
-                        placeholder="Cari nama / NISN..." 
+                    <Search className="absolute left-3 top-2.5 text-slate-400" size={18} />
+                    <input
+                        type="text"
+                        placeholder="Cari nama / NISN..."
                         className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm"
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
                 </div>
                 <div className="flex gap-2 w-full md:w-auto">
-                    <select 
+                    <select
                         className="flex-1 md:flex-none px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 cursor-pointer"
                         value={selectedClass}
                         onChange={(e) => setSelectedClass(e.target.value)}
@@ -203,7 +233,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                         <option value="">Semua Kelas</option>
                         {processedData.classes.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
-                    <select 
+                    <select
                         className="flex-1 md:flex-none px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 cursor-pointer"
                         value={statusFilter}
                         onChange={(e) => setStatusFilter(e.target.value)}
@@ -220,7 +250,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
             {/* KONTEN UTAMA */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex-1 overflow-hidden flex flex-col">
                 <div className="overflow-auto custom-scrollbar flex-1 bg-slate-50 md:bg-white">
-                    
+
                     {/* --- TAMPILAN MOBILE (Card View) --- */}
                     <div className="block md:hidden p-3 space-y-3">
                         {currentStudents.length > 0 ? (
@@ -228,7 +258,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                                 const globalRank = indexOfFirstItem + index + 1;
                                 return (
                                     <div key={student.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col gap-3">
-                                        
+
                                         {/* Mobile Card Header */}
                                         <div className="flex justify-between items-start border-b border-slate-50 pb-2">
                                             <div className="flex items-center gap-3">
@@ -240,9 +270,9 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                                                     <div className="text-xs text-slate-500">{student.class} • {student.nisn || '-'}</div>
                                                 </div>
                                             </div>
-                                            
+
                                             {/* Poin di Pojok Kanan Atas */}
-                                            <button 
+                                            <button
                                                 onClick={() => handleViewPoints(student)}
                                                 className="flex flex-col items-end group"
                                             >
@@ -264,25 +294,31 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                                             </div>
                                             {student.lastViolationDate && (
                                                 <div className="flex items-center gap-2 text-xs text-slate-500 px-2">
-                                                    <Calendar size={12}/>
+                                                    <Calendar size={12} />
                                                     <span>Terakhir: {new Date(student.lastViolationDate).toLocaleDateString('id-ID')}</span>
                                                 </div>
                                             )}
                                         </div>
 
                                         {/* Action Buttons Grid */}
-                                        <div className="grid grid-cols-2 gap-2 mt-1">
-                                            <button 
+                                        <div className="grid grid-cols-3 gap-2 mt-1">
+                                            <button
+                                                onClick={() => handleCetakBuku(student)}
+                                                className="flex items-center justify-center gap-1.5 px-2 py-2 bg-gradient-to-r from-teal-700 to-cyan-600 text-white text-xs font-bold rounded-lg active:scale-95"
+                                            >
+                                                <Printer size={14} /> Cetak
+                                            </button>
+                                            <button
                                                 onClick={() => handleViewDetail(student)}
                                                 className="flex items-center justify-center gap-2 px-3 py-2 bg-white border border-slate-200 text-slate-600 text-xs font-bold rounded-lg active:bg-slate-100"
                                             >
-                                                <Info size={14}/> Tindak Lanjut
+                                                <Info size={14} /> Tindak Lanjut
                                             </button>
-                                            <button 
+                                            <button
                                                 onClick={() => handleCreateLetter(student)}
                                                 className="flex items-center justify-center gap-2 px-3 py-2 bg-blue-50 border border-blue-100 text-blue-600 text-xs font-bold rounded-lg active:bg-blue-100"
                                             >
-                                                <FileText size={14}/> Surat
+                                                <FileText size={14} /> Surat
                                             </button>
                                         </div>
                                     </div>
@@ -290,7 +326,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                             })
                         ) : (
                             <div className="p-8 text-center text-slate-400 flex flex-col items-center gap-2">
-                                <CheckCircle2 size={32}/>
+                                <CheckCircle2 size={32} />
                                 <p className="text-sm">Tidak ada data.</p>
                             </div>
                         )}
@@ -343,52 +379,54 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                                                     </div>
                                                 </td>
                                                 <td className="p-4 align-top">
-                                                    {student.lastViolationDate ? <div className="text-sm text-slate-600">{new Date(student.lastViolationDate).toLocaleDateString('id-ID', {day: 'numeric', month: 'short', year: 'numeric'})}</div> : <span className="text-xs text-slate-400 italic">Belum ada data</span>}
+                                                    {student.lastViolationDate ? <div className="text-sm text-slate-600">{new Date(student.lastViolationDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</div> : <span className="text-xs text-slate-400 italic">Belum ada data</span>}
                                                 </td>
                                                 <td className="p-4 text-right align-top">
                                                     <div className="flex justify-end gap-2">
-                                                        <button onClick={() => handleViewDetail(student)} className="px-3 py-1.5 bg-white border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all flex items-center gap-2 shadow-sm whitespace-nowrap" title="Lihat Detail Tindak Lanjut"><Info size={14}/><span className="hidden sm:inline">Tindak Lanjut</span></button>
-                                                        <button onClick={() => handleCreateLetter(student)} className="px-3 py-1.5 bg-white border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all flex items-center gap-2 shadow-sm whitespace-nowrap" title="Buat Surat"><FileText size={14}/><span className="hidden sm:inline">Surat</span></button>
+                                                        <button onClick={() => handleCetakBuku(student)} title="Cetak Buku Sanksi siswa" className="px-3 py-1.5 bg-gradient-to-r from-teal-700 to-cyan-600 text-white text-xs font-bold rounded-lg shadow-sm hover:from-teal-800 hover:to-cyan-700 flex items-center gap-1.5 active:scale-95"><Printer size={14} /> Cetak Buku</button>
+                                                        <button onClick={() => handleViewDetail(student)} className="px-3 py-1.5 bg-white border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all flex items-center gap-2 shadow-sm whitespace-nowrap" title="Lihat Detail Tindak Lanjut"><Info size={14} /><span className="hidden sm:inline">Tindak Lanjut</span></button>
+                                                        <button onClick={() => handleCreateLetter(student)} className="px-3 py-1.5 bg-white border border-slate-200 text-slate-600 text-xs font-bold rounded-lg hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all flex items-center gap-2 shadow-sm whitespace-nowrap" title="Buat Surat"><FileText size={14} /><span className="hidden sm:inline">Surat</span></button>
                                                     </div>
                                                 </td>
                                             </tr>
                                         );
                                     })
                                 ) : (
-                                    <tr><td colspan="6" className="p-12 text-center text-slate-400"><div className="flex flex-col items-center gap-3"><CheckCircle2 size={32} className="text-slate-300"/><p>Tidak ada data siswa yang sesuai filter.</p></div></td></tr>
+                                    <tr><td colSpan="6" className="p-12 text-center text-slate-400"><div className="flex flex-col items-center gap-3"><CheckCircle2 size={32} className="text-slate-300" /><p>Tidak ada data siswa yang sesuai filter.</p></div></td></tr>
                                 )}
                             </tbody>
                         </table>
                     </div>
                 </div>
-                
+
                 {/* FOOTER PAGINATION */}
                 <div className="bg-slate-50 border-t border-slate-200 p-3 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-slate-500 flex-shrink-0">
                     <div className="flex items-center gap-4">
                         <span>Menampilkan <b>{currentStudents.length}</b> dari <b>{processedData.students.length}</b> siswa</span>
                     </div>
                     <div className="flex items-center gap-2">
-                        <button onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))} disabled={currentPage === 1} className="p-2 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"><ChevronLeft size={16}/></button>
+                        <button onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))} disabled={currentPage === 1} className="p-2 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"><ChevronLeft size={16} /></button>
                         <span className="font-medium px-2">Hal {currentPage} / {totalPages || 1}</span>
-                        <button onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))} disabled={currentPage === totalPages || totalPages === 0} className="p-2 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"><ChevronRight size={16}/></button>
+                        <button onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))} disabled={currentPage === totalPages || totalPages === 0} className="p-2 rounded-lg hover:bg-slate-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"><ChevronRight size={16} /></button>
                     </div>
                 </div>
             </div>
 
             {/* MODALS */}
-            <PointHistoryModal 
+            <PointHistoryModal
                 reportKind="pelanggaran"
                 sanctionMode={sanctionMode}
                 tataTertib={tataTertib}
                 isOpen={!!selectedStudentForHistory}
-                onClose={() => setSelectedStudentForHistory(null)}
+                autoPreview={autoPreviewBuku}
+                onClose={() => { setAutoPreviewBuku(false); setSelectedStudentForHistory(null); }}
                 student={selectedStudentForHistory}
-                pointLogs={pointLogs} 
+                pointLogs={pointLogs}
                 sanctionRules={sanctionRules}
-                settings={settings} 
+                settings={settings}
             />
 
-            <SanctionDetailModal 
+            <SanctionDetailModal
                 isOpen={!!selectedStudentForDetail}
                 onClose={() => setSelectedStudentForDetail(null)}
                 student={selectedStudentForDetail}

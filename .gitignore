@@ -32,3 +32,5 @@ dist-ssr
 .firebase/
 
 backup
+firestore.indexes.json
+firestore.rules

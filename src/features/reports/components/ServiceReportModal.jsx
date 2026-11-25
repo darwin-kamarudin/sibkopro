@@ -11,6 +11,8 @@ import { formatIndoDate } from '../../../common/utils/helpers';
 import { getAcademicPeriod } from './ReportShared';
 import { LAYANAN_TYPES } from '../../../common/utils/constants';
 import { inRange, normalizeRange, rangeLabel, rangeFileTag, PeriodRangePicker } from './PeriodRange';
+import { useFormDraft } from '../../../common/hooks/useFormDraft';
+import DraftStatusBar from '../../../common/components/DraftStatusBar';
 
 const KLASIKAL = 'Bimbingan Klasikal';
 
@@ -36,6 +38,65 @@ export const ServiceReportModal = ({
 
     // Dependensi primitif agar tidak reset setiap render induk
     const fm = rangeFrom.month, fy = rangeFrom.year, tm = rangeTo.month, ty = rangeTo.year;
+
+    // Auto-save draf konfigurasi laporan layanan (Tahap 2)
+    const reportDraftConfig = useMemo(() => ({
+        localFrom,
+        localTo,
+        localServiceType,
+        localClass,
+        showLetterhead,
+        orientation,
+        paperSize,
+        privacyMode,
+        signOptions,
+    }), [
+        localFrom,
+        localTo,
+        localServiceType,
+        localClass,
+        showLetterhead,
+        orientation,
+        paperSize,
+        privacyMode,
+        signOptions,
+    ]);
+
+    const {
+        hasDraft,
+        savedAt,
+        status: draftStatus,
+        restoreDraft,
+        clearDraft,
+    } = useFormDraft(
+        `service_report:${initialServiceType || 'default'}`,
+        reportDraftConfig,
+        {
+            debounceMs: 1200,
+            enabled: Boolean(isOpen),
+            shouldSave: (cfg) => Boolean(cfg?.localServiceType),
+        }
+    );
+
+    const handleRestoreReportDraft = () => {
+        const saved = restoreDraft();
+        if (!saved || typeof saved !== 'object') return;
+        if (saved.localFrom) setLocalFrom(saved.localFrom);
+        if (saved.localTo) setLocalTo(saved.localTo);
+        if (typeof saved.localServiceType === 'string') setLocalServiceType(saved.localServiceType);
+        if (typeof saved.localClass === 'string') setLocalClass(saved.localClass);
+        if (typeof saved.showLetterhead === 'boolean') setShowLetterhead(saved.showLetterhead);
+        if (saved.orientation === 'portrait' || saved.orientation === 'landscape') {
+            setOrientation(saved.orientation);
+        }
+        if (saved.paperSize === 'a4' || saved.paperSize === 'f4') {
+            setPaperSize(saved.paperSize);
+        }
+        if (typeof saved.privacyMode === 'boolean') setPrivacyMode(saved.privacyMode);
+        if (saved.signOptions && typeof saved.signOptions === 'object') {
+            setSignOptions(prev => ({ ...prev, ...saved.signOptions }));
+        }
+    };
 
     useEffect(() => {
         if (isOpen) {
@@ -217,6 +278,7 @@ export const ServiceReportModal = ({
             const doc = createPDFDoc();
             const safe = localServiceType.replace(/[^a-zA-Z0-9]+/g, '_');
             doc.save(`Layanan_${safe}_${rangeFileTag(from, to)}.pdf`);
+            clearDraft();
         } catch (e) { alert(e.message); }
     };
 
@@ -279,6 +341,19 @@ export const ServiceReportModal = ({
                     <button onClick={handleDownload} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-bold flex items-center gap-2 shadow-md"><Download size={16} /> Download PDF</button>
                 </div>
             </div>
+
+            {hasDraft && (
+                <div className="px-4 py-2 bg-slate-100 border-b border-slate-200">
+                    <DraftStatusBar
+                        hasDraft={hasDraft}
+                        savedAt={savedAt}
+                        status={draftStatus}
+                        onRestore={handleRestoreReportDraft}
+                        onClear={clearDraft}
+                        label="Draf Konfigurasi Laporan"
+                    />
+                </div>
+            )}
 
             <div className="flex-1 overflow-hidden bg-slate-200 relative flex flex-col items-center">
                 {previewUrl ? (

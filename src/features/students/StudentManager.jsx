@@ -13,6 +13,15 @@ import StudentTable from './components/StudentTable';
 import StudentMobileList from './components/StudentMobileList';
 import StudentDetailModal from './components/StudentDetailModal';
 
+
+// Pilihan agama sesuai formulir siswa. Nilai impor dicocokkan tanpa memperhatikan huruf besar/kecil.
+const DAFTAR_AGAMA = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'];
+const normalAgama = (v) => {
+    const t = String(v ?? '').trim();
+    if (!t) return '';
+    return DAFTAR_AGAMA.find(a => a.toLowerCase() === t.toLowerCase()) || t;
+};
+
 const StudentManager = ({ students, journals, pointLogs, sanctionRules, user, onAdd, onEdit, onDelete, onImport, onMoveClass }) => {
     // --- STATE UI ---
     const [search, setSearch] = useState('');
@@ -121,6 +130,7 @@ const StudentManager = ({ students, journals, pointLogs, sanctionRules, user, on
             "Nama Lengkap": "Contoh Nama Siswa", 
             "Kelas": "X-1", 
             "Jenis Kelamin (L/P)": "L", 
+            "Agama": "Islam", 
             "Tempat Lahir": "Jakarta", 
             "Tanggal Lahir (YYYY-MM-DD)": "2008-08-17", 
             "No HP Siswa": "081234567890", 
@@ -160,6 +170,7 @@ const StudentManager = ({ students, journals, pointLogs, sanctionRules, user, on
             "Nama Lengkap": s.name || '', 
             "Kelas": s.class || '', 
             "Jenis Kelamin (L/P)": s.gender || 'L', 
+            "Agama": s.religion || '', 
             "Tempat Lahir": s.pob || '', 
             "Tanggal Lahir (YYYY-MM-DD)": s.dob || '', 
             "No HP Siswa": s.phone || '', 
@@ -207,6 +218,7 @@ const StudentManager = ({ students, journals, pointLogs, sanctionRules, user, on
                     name: row["Nama Lengkap"] ? String(row["Nama Lengkap"]).trim() : '',
                     class: row["Kelas"] ? String(row["Kelas"]).trim() : '', 
                     gender: String(row["Jenis Kelamin (L/P)"] || 'L').toUpperCase() === 'P' ? 'P' : 'L',
+                    religion: normalAgama(row["Agama"]),
                     pob: row["Tempat Lahir"] ? String(row["Tempat Lahir"]).trim() : '',
                     dob: parseImportDate(row["Tanggal Lahir (YYYY-MM-DD)"]) || row["Tanggal Lahir (YYYY-MM-DD)"] || '',
                     phone: row["No HP Siswa"] ? String(row["No HP Siswa"]).trim() : '',

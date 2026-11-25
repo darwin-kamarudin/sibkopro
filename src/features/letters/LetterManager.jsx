@@ -18,9 +18,6 @@ export default function LetterManager({ students, user, settings, pointLogs, mas
         let q;
         
         if (user.role === 'admin') {
-            // Admin melihat SEMUA template (Global + Punya Semua Guru - Opsional, 
-            // tapi biasanya Admin fokus ke Global. Di sini kita ambil Global saja atau Semua)
-            // Untuk simpel: Admin mengambil semua template yang isGlobal=true ATAU miliknya sendiri
             q = query(
                 collection(db, 'letter_templates'), 
                 or(
@@ -29,7 +26,6 @@ export default function LetterManager({ students, user, settings, pointLogs, mas
                 )
             );
         } else {
-            // Guru mengambil: Template Global (isGlobal == true) GABUNG Template Pribadi (teacherId == user.id)
             q = query(
                 collection(db, 'letter_templates'), 
                 or(
@@ -55,7 +51,7 @@ export default function LetterManager({ students, user, settings, pointLogs, mas
     }, [user]);
 
     return (
-        <div className="p-4 md:p-6 space-y-6 max-w-7xl mx-auto pb-20">
+        <div className="p-4 md:p-6 space-y-6 w-full pb-20">
             {/* Header Area */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>

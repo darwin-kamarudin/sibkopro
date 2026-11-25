@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import { 
     Printer, Users, BookOpen, Map, FileText, FileCheck, 
-    ChevronRight, ChevronDown, Eye, Search, X, Info, Layers
+    ChevronRight, ChevronDown, Eye, Search, X, Info, Layers,
+    AlertTriangle, Activity, CheckCircle2, Calendar
 } from 'lucide-react';
 import { LAYANAN_TYPES } from '../../common/utils/constants';
 import { formatIndoDate } from '../../common/utils/helpers';
@@ -9,7 +10,7 @@ import { formatIndoDate } from '../../common/utils/helpers';
 // IMPORT KOMPONEN
 import { PrintPreviewModal, MONTH_NAMES, getAcademicPeriod } from './components/ReportShared';
 import { JournalReportModal, ServiceProofModal } from './components/ActivityReports';
-import { PeriodRangePicker } from './components/PeriodRange';
+import { PeriodRangePicker, inRange, normalizeRange } from './components/PeriodRange';
 import { RiskMapReportModal } from './components/StudentReports';
 import CounselingHistoryModal from '../counseling/components/CounselingHistoryModal';
 import { ServiceReportModal } from './components/ServiceReportModal';
@@ -36,6 +37,79 @@ const Reports = ({ journals = [], students = [], pointLogs = [], settings = {} }
 
     const handleOpenPreview = () => setModals(prev => ({ ...prev, [activeTab]: true }));
     const handleCloseModal = (key) => setModals(prev => ({ ...prev, [key]: false }));
+
+    // --- PRESET PERIODE CEPAT (TAHAP 3) ---
+    const applyPeriodPreset = (presetKey) => {
+        const now = new Date();
+        const curMonth = now.getMonth();
+        const curYear = now.getFullYear();
+
+        if (presetKey === 'thisMonth') {
+            setRangeFrom({ month: curMonth, year: curYear });
+            setRangeTo({ month: curMonth, year: curYear });
+            return;
+        }
+        if (presetKey === 'lastMonth') {
+            const prev = new Date(curYear, curMonth - 1, 1);
+            setRangeFrom({ month: prev.getMonth(), year: prev.getFullYear() });
+            setRangeTo({ month: prev.getMonth(), year: prev.getFullYear() });
+            return;
+        }
+        if (presetKey === 'last3Months') {
+            const start = new Date(curYear, curMonth - 2, 1);
+            setRangeFrom({ month: start.getMonth(), year: start.getFullYear() });
+            setRangeTo({ month: curMonth, year: curYear });
+            return;
+        }
+        if (presetKey === 'currentSemester') {
+            // Semester Ganjil: Jul (6) - Des (11), Semester Genap: Jan (0) - Jun (5)
+            if (curMonth >= 6) {
+                setRangeFrom({ month: 6, year: curYear });
+                setRangeTo({ month: 11, year: curYear });
+            } else {
+                setRangeFrom({ month: 0, year: curYear });
+                setRangeTo({ month: 5, year: curYear });
+            }
+        }
+    };
+
+    // --- RINGKASAN EKSEKUTIF & ANOMALI (TAHAP 3) ---
+    const executiveSummary = useMemo(() => {
+        const { from, to } = normalizeRange(rangeFrom, rangeTo);
+        const periodJournals = (journals || []).filter(j => inRange(j.date, from, to));
+
+        const uniqueServed = new Set();
+        let unresolvedCount = 0;
+        periodJournals.forEach(j => {
+            const names = j.studentNames?.length ? j.studentNames : [j.studentName].filter(Boolean);
+            names.forEach(n => uniqueServed.add(n));
+            const status = String(j.followUp || '').toLowerCase();
+            if (status && status !== 'selesai' && status !== 'masalah selesai') {
+                unresolvedCount += 1;
+            }
+        });
+
+        const scoreByStudent = {};
+        (pointLogs || []).forEach(l => {
+            if (!l.studentId) return;
+            const val = parseInt(l.value || 0, 10) || 0;
+            if (!scoreByStudent[l.studentId]) scoreByStudent[l.studentId] = 0;
+            scoreByStudent[l.studentId] += l.type === 'violation' ? val : -val;
+        });
+
+        const highRiskStudents = (students || [])
+            .map(s => ({ ...s, netScore: scoreByStudent[s.id] || 0 }))
+            .filter(s => s.netScore >= 20)
+            .sort((a, b) => b.netScore - a.netScore);
+
+        return {
+            totalSessions: periodJournals.length,
+            uniqueServed: uniqueServed.size,
+            unresolvedCount,
+            highRiskCount: highRiskStudents.length,
+            topRiskStudents: highRiskStudents.slice(0, 3),
+        };
+    }, [journals, pointLogs, students, rangeFrom, rangeTo]);
 
     const dynamicYearOptions = useMemo(() => {
         const currYear = new Date().getFullYear();
@@ -80,6 +154,58 @@ const Reports = ({ journals = [], students = [], pointLogs = [], settings = {} }
         
         return (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+                {/* RINGKASAN EKSEKUTIF SEBELUM CETAK (TAHAP 3) */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+                        <div className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                            <Activity size={13} className="text-blue-500" /> Sesi (Periode)
+                        </div>
+                        <div className="text-2xl font-black text-slate-800 mt-1">{executiveSummary.totalSessions}</div>
+                    </div>
+                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+                        <div className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                            <Users size={13} className="text-teal-600" /> Siswa Dilayani
+                        </div>
+                        <div className="text-2xl font-black text-slate-800 mt-1">{executiveSummary.uniqueServed}</div>
+                    </div>
+                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+                        <div className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                            <CheckCircle2 size={13} className="text-amber-500" /> Perlu Tindak Lanjut
+                        </div>
+                        <div className="text-2xl font-black text-amber-600 mt-1">{executiveSummary.unresolvedCount}</div>
+                    </div>
+                    <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+                        <div className="text-[11px] font-bold text-slate-400 uppercase flex items-center gap-1.5">
+                            <AlertTriangle size={13} className="text-red-500" /> Siswa Poin ≥ 20
+                        </div>
+                        <div className="text-2xl font-black text-red-600 mt-1">{executiveSummary.highRiskCount}</div>
+                    </div>
+                </div>
+
+                {executiveSummary.topRiskStudents.length > 0 && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold flex items-center gap-1.5">
+                                <AlertTriangle size={14} className="text-amber-600" /> Prioritas Pembinaan:
+                            </span>
+                            {executiveSummary.topRiskStudents.map(s => (
+                                <span key={s.id} className="bg-white border border-amber-200 px-2 py-0.5 rounded-full font-medium">
+                                    {s.name} ({s.class}) · <b>{s.netScore} poin</b>
+                                </span>
+                            ))}
+                        </div>
+                        {activeTab !== 'riskMap' && (
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('riskMap')}
+                                className="text-amber-800 font-bold underline hover:text-amber-950"
+                            >
+                                Lihat Peta Kerawanan
+                            </button>
+                        )}
+                    </div>
+                )}
+
                 <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
                     <div className="border-b pb-4 mb-4">
                         <h2 className="text-lg font-bold text-slate-800">{currentType?.label}</h2>
@@ -87,9 +213,30 @@ const Reports = ({ journals = [], students = [], pointLogs = [], settings = {} }
                     </div>
 
                     <div className="grid grid-cols-1 gap-6 mb-6">
-                        {/* INPUTS FOR JOURNAL & CLASS REPORT */}
+                        {/* INPUTS FOR JOURNAL & SERVICE TYPE */}
                         {(activeTab === 'journal' || activeTab === 'serviceType') && (
                             <>
+                                {/* PRESET PERIODE CEPAT */}
+                                <div>
+                                    <label className="text-xs font-bold text-slate-500 uppercase mb-2 flex items-center gap-1.5">
+                                        <Calendar size={13} className="text-blue-500" /> Preset Periode Cepat
+                                    </label>
+                                    <div className="flex flex-wrap gap-2">
+                                        <button type="button" onClick={() => applyPeriodPreset('thisMonth')} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">
+                                            Bulan Ini
+                                        </button>
+                                        <button type="button" onClick={() => applyPeriodPreset('lastMonth')} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">
+                                            Bulan Lalu
+                                        </button>
+                                        <button type="button" onClick={() => applyPeriodPreset('last3Months')} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">
+                                            3 Bulan Terakhir
+                                        </button>
+                                        <button type="button" onClick={() => applyPeriodPreset('currentSemester')} className="px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-slate-50 hover:bg-blue-50 hover:border-blue-200 hover:text-blue-700 transition-colors">
+                                            Semester Berjalan
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <PeriodRangePicker from={rangeFrom} to={rangeTo} onChange={({ from: f, to: t }) => { setRangeFrom(f); setRangeTo(t); }} />
                                 <div className="bg-blue-50 border border-blue-100 p-3 rounded-lg flex flex-col gap-1 text-xs text-blue-800">
                                     <div className="font-bold flex items-center gap-2"><Info size={14}/> Info Periode Laporan:</div>
@@ -201,7 +348,7 @@ const Reports = ({ journals = [], students = [], pointLogs = [], settings = {} }
     };
 
     return (
-        <div className="flex flex-col h-full bg-slate-50">
+        <div className="flex flex-col h-full w-full bg-slate-50">
             {/* HEADER */}
             <div className="bg-white border-b px-4 md:px-6 py-4 flex justify-between items-center sticky top-0 z-10 shadow-sm flex-shrink-0">
                 <div>
@@ -214,7 +361,7 @@ const Reports = ({ journals = [], students = [], pointLogs = [], settings = {} }
 
             {/* MAIN CONTENT */}
             <div className="flex-1 overflow-y-auto p-4 md:p-6 w-full no-scrollbar">
-                <div className="max-w-7xl mx-auto">
+                <div className="w-full">
                     {/* Mobile Navigation */}
                     <div className="md:hidden space-y-3">
                         {REPORT_TYPES.map(tab => (
@@ -232,7 +379,7 @@ const Reports = ({ journals = [], students = [], pointLogs = [], settings = {} }
                     </div>
 
                     {/* Desktop Layout */}
-                    <div className="hidden md:flex gap-6 items-start h-full">
+                    <div className="hidden md:flex gap-6 items-start h-full w-full">
                         <aside className="w-72 flex-shrink-0">
                             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden sticky top-6">
                                 <div className="p-4 border-b bg-slate-50"><span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Jenis Dokumen</span></div>

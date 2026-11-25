@@ -1,13 +1,14 @@
 import { withSigners } from '../common/utils/signers';
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useParams, useNavigate } from 'react-router-dom';
+import { LEGACY_REDIRECTS } from '../common/config/routeMap';
 
 import GuruDashboard from '../features/dashboard/GuruDashboard';
 import PresensiSiswa from '../features/presensi/PresensiSiswa';
 import StudentManager from '../features/students/StudentManager';
 import Journal from '../features/counseling/Journal';
 import PointManager from '../features/points/PointManager';
-import StudentPointBook from '../features/points/StudentPointBook';
+import BukuSiswaListPage from '../features/points/BukuSiswaListPage';
 import AchievementBook from '../features/achievements/AchievementBook';
 import SanctionBook from '../features/sanctions/SanctionBook';
 import Reports from '../features/reports/Reports';
@@ -47,15 +48,71 @@ export default function GuruRoutes({
         ? [...pasalToMasterItems(tata.pasal), ...prestasiToMasterItems(tata.prestasi)]
         : masterPoints;
 
+    // Elemen halaman dengan modal cetak (dibagi antara rute utama dan rute /modal-cetak)
+    const presensiEl = (
+        <PresensiRoute user={appUser} students={students} settings={signedSettings} />
+    );
+    const studentPointBookEl = (
+        <BukuSiswaListPage
+            students={students}
+            pointLogs={pointLogsMode}
+            journals={journals}
+            settings={signedSettings}
+            sanctionRules={sanctionRules}
+            sanctionMode={sanctionMode}
+            tataTertib={tata}
+        />
+    );
+    const achievementBookEl = (
+        <AchievementBook
+            students={students}
+            pointLogs={pointLogsMode}
+            settings={signedSettings}
+            sanctionMode={sanctionMode}
+            sanctionRules={sanctionRules}
+            tataTertib={tata}
+        />
+    );
+    const sanctionBookEl = (
+        <SanctionBook
+            students={students}
+            pointLogs={pointLogsMode}
+            sanctionRules={sanctionRules}
+            settings={signedSettings}
+            tataTertib={tata}
+            sanctionMode={sanctionMode}
+        />
+    );
+    const reportsEl = (
+        <Reports
+            journals={journals}
+            students={students}
+            pointLogs={pointLogsMode}
+            settings={signedSettings}
+        />
+    );
+    const letterManagerEl = (
+        <LetterManager
+            students={students}
+            user={appUser}
+            settings={mySettings}
+            pointLogs={pointLogsMode}
+            masterPoints={masterPoints}
+            sanctionRules={sanctionRules}
+        />
+    );
+
     return (
         <Routes>
-            <Route path="/" element={
-                <GuruDashboard students={students} journals={journals} user={appUser} pointLogs={pointLogsMode} settings={signedSettings} />
+            <Route path="/" element={<Navigate to="/dashboard/ringkasan" replace />} />
+            <Route path="/dashboard" element={<Navigate to="/dashboard/ringkasan" replace />} />
+            <Route path="/dashboard/:tab" element={
+                <DashboardRoute students={students} journals={journals} user={appUser} pointLogs={pointLogsMode} settings={signedSettings} sanctionRules={sanctionRules} />
             } />
-            <Route path="/presensi" element={
-                <PresensiSiswa user={appUser} students={students} settings={signedSettings} />
-            } />
-            <Route path="/students" element={
+            <Route path="/presensi/:tab" element={presensiEl} />
+            <Route path="/presensi/:tab/modal-cetak" element={presensiEl} />
+            <Route path="/presensi" element={<Navigate to="/presensi/hari-ini" replace />} />
+            <Route path="/master/siswa" element={
                 <StudentManager
                     students={students} journals={journals} pointLogs={pointLogsMode} sanctionRules={sanctionRules} user={appUser}
                     onAdd={(d) => addStudent(teacherId, d)}
@@ -65,7 +122,7 @@ export default function GuruRoutes({
                     onMoveClass={(ids, cls) => moveStudentsClass(ids, cls)}
                 />
             } />
-            <Route path="/journal" element={
+            <Route path="/layanan/catat" element={
                 <Journal
                     students={students} journals={journals} settings={signedSettings}
                     onAdd={(d) => addJournal(teacherId, d)}
@@ -73,7 +130,7 @@ export default function GuruRoutes({
                     onDelete={(id) => deleteJournal(id)}
                 />
             } />
-            <Route path="/points" element={
+            <Route path="/rekam-jejak/catat-poin" element={
                 <PointManager
                     students={students} pointLogs={pointLogsMode} masterPoints={inputMasterPoints} sanctionRules={sanctionRules} settings={signedSettings} tataTertib={tata}
                     onAddPoint={(d) => addPointLog(teacherId, d)}
@@ -81,29 +138,17 @@ export default function GuruRoutes({
                     onDeletePoint={(id) => deletePointLog(id)}
                 />
             } />
-            <Route path="/point-book" element={
-                <StudentPointBook students={students} pointLogs={pointLogsMode} journals={journals} settings={signedSettings} sanctionRules={sanctionRules} sanctionMode={sanctionMode} tataTertib={tata} />
-            } />
-            <Route path="/achievement-book" element={
-                <AchievementBook students={students} pointLogs={pointLogsMode} settings={signedSettings} sanctionMode={sanctionMode} sanctionRules={sanctionRules} tataTertib={tata} />
-            } />
-            <Route path="/sanction-book" element={
-                <SanctionBook students={students} pointLogs={pointLogsMode} sanctionRules={sanctionRules} settings={signedSettings} tataTertib={tata} sanctionMode={sanctionMode} />
-            } />
-            <Route path="/reports" element={
-                <Reports journals={journals} students={students} pointLogs={pointLogsMode} settings={signedSettings} />
-            } />
-            <Route path="/letters" element={
-                <LetterManager
-                    students={students}
-                    user={appUser}
-                    settings={mySettings}
-                    pointLogs={pointLogsMode}
-                    masterPoints={masterPoints}
-                    sanctionRules={sanctionRules}
-                />
-            } />
-            <Route path="/master-points" element={
+            <Route path="/rekam-jejak/buku-siswa" element={studentPointBookEl} />
+            <Route path="/rekam-jejak/buku-siswa/modal-cetak" element={studentPointBookEl} />
+            <Route path="/rekam-jejak/buku-prestasi" element={achievementBookEl} />
+            <Route path="/rekam-jejak/buku-prestasi/modal-cetak" element={achievementBookEl} />
+            <Route path="/rekam-jejak/buku-sanksi" element={sanctionBookEl} />
+            <Route path="/rekam-jejak/buku-sanksi/modal-cetak" element={sanctionBookEl} />
+            <Route path="/laporan" element={reportsEl} />
+            <Route path="/laporan/modal-cetak" element={reportsEl} />
+            <Route path="/surat" element={letterManagerEl} />
+            <Route path="/surat/modal-cetak" element={letterManagerEl} />
+            <Route path="/master/poin-sanksi" element={
                 <div className="space-y-8 animate-in fade-in pb-10 p-4 md:p-6">
                     <MasterDataSettings
                         masterPoints={masterPoints}
@@ -117,11 +162,77 @@ export default function GuruRoutes({
                     />
                 </div>
             } />
-            <Route path="/settings" element={
-                <SchoolSettings settings={mySettings} onSave={(d) => saveSchoolSettings(mySettings, teacherId, d)} />
+            <Route path="/pengaturan/:tab" element={
+                <SettingsRoute settings={mySettings} onSave={(d) => saveSchoolSettings(mySettings, teacherId, d)} />
             } />
-            <Route path="/account" element={<AccountSettings user={appUser} onUpdatePassword={onUpdatePassword} />} />
+            <Route path="/pengaturan" element={<Navigate to="/pengaturan/periode" replace />} />
+            <Route path="/akun" element={<AccountSettings user={appUser} onUpdatePassword={onUpdatePassword} />} />
+            {Object.entries(LEGACY_REDIRECTS).map(([dari, ke]) => (
+                <Route key={dari} path={dari} element={<Navigate to={ke} replace />} />
+            ))}
             <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+    );
+}
+
+
+// ---------- Sub-URL Presensi: /presensi/:tab ----------
+const PRESENSI_TAB = { 'hari-ini': 'harian', rekapan: 'rekap', kartu: 'kartu', waktu: 'waktu', libur: 'libur' };
+const PRESENSI_SLUG = Object.fromEntries(Object.entries(PRESENSI_TAB).map(([slug, id]) => [id, slug]));
+
+function PresensiRoute(props) {
+    const { tab } = useParams();
+    const navigate = useNavigate();
+    const tabAktif = PRESENSI_TAB[tab];
+    if (!tabAktif) return <Navigate to="/presensi/hari-ini" replace />;
+    return (
+        <PresensiSiswa
+            {...props}
+            tabAktif={tabAktif}
+            onTabAktifChange={(id) => navigate(`/presensi/${PRESENSI_SLUG[id]}`)}
+        />
+    );
+}
+
+// ---------- Sub-URL Pengaturan Sekolah: /pengaturan/:tab ----------
+const SETTINGS_TAB = { periode: 'academic', 'kop-surat': 'kop', pejabat: 'officials' };
+const SETTINGS_SLUG = Object.fromEntries(Object.entries(SETTINGS_TAB).map(([slug, id]) => [id, slug]));
+
+function SettingsRoute({ settings, onSave }) {
+    const { tab } = useParams();
+    const navigate = useNavigate();
+    const tabAktif = SETTINGS_TAB[tab];
+    if (!tabAktif) return <Navigate to="/pengaturan/periode" replace />;
+    return (
+        <SchoolSettings
+            settings={settings}
+            onSave={onSave}
+            tabAktif={tabAktif}
+            onTabAktifChange={(id) => navigate(`/pengaturan/${SETTINGS_SLUG[id]}`)}
+        />
+    );
+}
+
+// ---------- Sub-URL Dashboard: /dashboard/:tab ----------
+const DASHBOARD_TAB = {
+    ringkasan: 'ringkasan',
+    'tren-kehadiran': 'presensi',
+    'tindak-lanjut': 'tindak-lanjut',
+    rekap: 'rekap',
+    aktivitas: 'aktivitas',
+};
+const DASHBOARD_SLUG = Object.fromEntries(Object.entries(DASHBOARD_TAB).map(([slug, id]) => [id, slug]));
+
+function DashboardRoute(props) {
+    const { tab } = useParams();
+    const navigate = useNavigate();
+    const tabAktif = DASHBOARD_TAB[tab];
+    if (!tabAktif) return <Navigate to="/dashboard/ringkasan" replace />;
+    return (
+        <GuruDashboard
+            {...props}
+            tabAktif={tabAktif}
+            onTabAktifChange={(id) => navigate(`/dashboard/${DASHBOARD_SLUG[id]}`)}
+        />
     );
 }

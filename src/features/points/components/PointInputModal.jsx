@@ -1,35 +1,47 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { 
     X, Search, ChevronDown, Edit, Trash2, 
-    RefreshCcw, PlusCircle, AlertTriangle, Trophy, Calendar, Clock, GripVertical
+    RefreshCcw, PlusCircle, AlertTriangle, Trophy, Calendar, Clock, GripVertical,
+    Users, Zap, Check
 } from 'lucide-react';
 import { KATEGORI_LABEL } from '../../../common/utils/tataTertib';
 
 const PointInputModal = ({ 
     isOpen, onClose, student, activeTab, setActiveTab,
-    masterPoints, pointLogs, onSubmit, onUpdate, onDelete, sanctionMode 
+    masterPoints, pointLogs, onSubmit, onUpdate, onDelete, sanctionMode,
+    students = []
 }) => {
     // --- STATE FORM ---
-    // Note: 'description' tetap ada di state untuk menampung hasil pilihan dropdown, tapi tidak ada input manualnya.
     const [formData, setFormData] = useState({
         code: '', value: 5, description: '', date: new Date().toISOString().slice(0, 10)
     });
     const [editingLogId, setEditingLogId] = useState(null);
 
+    // --- STATE BATCH MODE (TAHAP 3 - OPSIONAL) ---
+    const [isBatchMode, setIsBatchMode] = useState(false);
+    const [batchStudentIds, setBatchStudentIds] = useState([]);
+    const [batchSearch, setBatchSearch] = useState('');
+
     // --- STATE UI ---
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [dropdownSearch, setDropdownSearch] = useState('');
-    // State untuk lebar drawer dinamis (default 500px)
     const [drawerWidth, setDrawerWidth] = useState(500);
     
     // --- REFS ---
     const dropdownRef = useRef(null);
     const searchInputRef = useRef(null);
-    const isResizingRef = useRef(false); // Ref untuk melacak status resizing
+    const isResizingRef = useRef(false);
+
+    const hasBatchSupport = Array.isArray(students) && students.length > 1;
 
     // --- EFFECTS ---
     useEffect(() => {
-        if (isOpen) resetForm();
+        if (isOpen) {
+            resetForm();
+            setIsBatchMode(false);
+            setBatchStudentIds(student ? [student.id] : []);
+            setBatchSearch('');
+        }
     }, [isOpen, student]);
 
     // Auto-focus search dropdown
@@ -53,31 +65,28 @@ const PointInputModal = ({
     }, []);
 
     // --- RESIZING LOGIC (PENGATUR LEBAR DINAMIS) ---
-    const startResizing = useCallback((e) => {
-        isResizingRef.current = true;
-        document.addEventListener('mousemove', resize);
-        document.addEventListener('mouseup', stopResizing);
-        document.body.style.cursor = 'ew-resize'; // Ubah kursor saat menggeser
-        e.preventDefault(); // Mencegah seleksi teks
+    const resize = useCallback((e) => {
+        if (!isResizingRef.current) return;
+        const newWidth = window.innerWidth - e.clientX;
+        if (newWidth > 350 && newWidth < window.innerWidth * 0.9) {
+             setDrawerWidth(newWidth);
+        }
     }, []);
 
     const stopResizing = useCallback(() => {
         isResizingRef.current = false;
         document.removeEventListener('mousemove', resize);
         document.removeEventListener('mouseup', stopResizing);
-        document.body.style.cursor = 'default'; // Kembalikan kursor
-    }, []);
+        document.body.style.cursor = 'default';
+    }, [resize]);
 
-    const resize = useCallback((e) => {
-        if (!isResizingRef.current) return;
-        // Hitung lebar baru: Lebar layar total - posisi mouse X (karena drawer di kanan)
-        const newWidth = window.innerWidth - e.clientX;
-        // Batasi lebar minimum (misal 350px) dan maksimum (90% layar)
-        if (newWidth > 350 && newWidth < window.innerWidth * 0.9) {
-             setDrawerWidth(newWidth);
-        }
-    }, []);
-
+    const startResizing = useCallback((e) => {
+        isResizingRef.current = true;
+        document.addEventListener('mousemove', resize);
+        document.addEventListener('mouseup', stopResizing);
+        document.body.style.cursor = 'ew-resize';
+        e.preventDefault();
+    }, [resize, stopResizing]);
 
     // --- BUSINESS LOGIC ---
     const filteredOptions = useMemo(() => {
@@ -89,6 +98,36 @@ const PointInputModal = ({
             item.label.toLowerCase().includes(lower)
         );
     }, [masterPoints, activeTab, dropdownSearch]);
+
+    // Preset 5 item paling sering digunakan (atau 5 item awal dari masterPoints)
+    const quickPresets = useMemo(() => {
+        const options = (masterPoints || []).filter(item => item.type === activeTab);
+        if (options.length === 0) return [];
+
+        const freqMap = {};
+        (pointLogs || []).forEach(log => {
+            if (log.type === activeTab && log.code) {
+                const key = String(log.code);
+                freqMap[key] = (freqMap[key] || 0) + 1;
+            }
+        });
+
+        return [...options]
+            .sort((a, b) => (freqMap[String(b.code)] || 0) - (freqMap[String(a.code)] || 0))
+            .slice(0, 5);
+    }, [masterPoints, pointLogs, activeTab]);
+
+    const filteredBatchStudents = useMemo(() => {
+        if (!hasBatchSupport) return [];
+        const q = batchSearch.trim().toLowerCase();
+        return students
+            .filter(s =>
+                !q ||
+                (s.name || '').toLowerCase().includes(q) ||
+                (s.class || '').toLowerCase().includes(q)
+            )
+            .slice(0, 30);
+    }, [students, batchSearch, hasBatchSupport]);
 
     const studentHistory = useMemo(() => {
         if (!student) return [];
@@ -103,7 +142,6 @@ const PointInputModal = ({
     };
 
     const handleSelectOption = (item) => {
-        // OTOMATISASI DESKRIPSI: Gabungkan Kode dan Label
         const autoDescription = `${item.code} - ${item.label}`;
         setFormData(prev => ({ 
             ...prev, 
@@ -116,50 +154,68 @@ const PointInputModal = ({
 
     const handleEditLog = (log) => {
         if (log.type !== activeTab) setActiveTab(log.type);
+        setIsBatchMode(false);
         setEditingLogId(log.id);
         setFormData({ code: log.code || '', value: log.value, description: log.description, date: log.date });
     };
 
-    const handleSubmit = () => {
-        // Validasi sederhana: pastikan sudah memilih jenis pelanggaran/prestasi
+    const toggleBatchStudent = (id) => {
+        setBatchStudentIds(prev =>
+            prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]
+        );
+    };
+
+    const isPasalMode = sanctionMode === 'pasal';
+    const fieldLabel = isPasalMode ? (activeTab === 'violation' ? 'Kategori Pelanggaran' : 'Bidang') : 'Nilai Poin';
+    const selectedOpt = (masterPoints || []).find(m => m.type === activeTab && String(m.code) === String(formData.code));
+
+    const handleSubmit = async () => {
         if (!formData.code || !formData.description) {
             alert(`Harap pilih jenis ${activeTab === 'violation' ? 'pelanggaran' : 'prestasi'} terlebih dahulu.`);
             return;
         }
 
-        const payload = {
+        const buildPayload = (targetStudent) => ({
             type: activeTab,
             value: formData.value,
-            description: formData.description, // Deskripsi otomatis terkirim
-            studentId: student.id,
-            studentName: student.name,
-            class: student.class,
+            description: formData.description,
+            studentId: targetStudent.id,
+            studentName: targetStudent.name,
+            class: targetStudent.class,
             date: formData.date,
             code: formData.code,
             basis: isPasalMode ? 'pasal' : 'poin',
-            // Mode pasal: simpan kategori/bidang sebagai pengganti poin
             ...(isPasalMode && selectedOpt ? (
                 activeTab === 'violation'
                     ? { kategori: selectedOpt.kategori || null }
                     : { bidang: selectedOpt.bidang || null }
             ) : {})
-        };
+        });
 
         if (editingLogId) {
-            onUpdate({ id: editingLogId, ...payload });
+            onUpdate({ id: editingLogId, ...buildPayload(student) });
             alert("Data diperbarui!");
+        } else if (isBatchMode && hasBatchSupport) {
+            const targetList = students.filter(s => batchStudentIds.includes(s.id));
+            if (targetList.length === 0) {
+                alert("Pilih minimal satu siswa untuk input massal.");
+                return;
+            }
+            for (const target of targetList) {
+                await Promise.resolve(onSubmit(buildPayload(target)));
+            }
+            alert(`Data tersimpan untuk ${targetList.length} siswa!`);
+            setIsBatchMode(false);
+            setBatchStudentIds([student.id]);
+            setBatchSearch('');
         } else {
-            onSubmit(payload);
+            onSubmit(buildPayload(student));
             alert("Data tersimpan!");
         }
         resetForm();
     };
 
-    const isPasalMode = sanctionMode === 'pasal';
-  const fieldLabel = isPasalMode ? (activeTab === 'violation' ? 'Kategori Pelanggaran' : 'Bidang') : 'Nilai Poin';
-  const selectedOpt = (masterPoints || []).find(m => m.type === activeTab && String(m.code) === String(formData.code));
-
-  if (!isOpen || !student) return null;
+    if (!isOpen || !student) return null;
 
     return (
         <div className="fixed inset-0 z-[60] flex justify-end">
@@ -172,19 +228,18 @@ const PointInputModal = ({
             {/* PANEL SAMPING RESIZABLE */}
             <div 
                 className="relative h-full bg-white shadow-2xl flex animate-in slide-in-from-right duration-300"
-                style={{ width: `${drawerWidth}px` }} // Menggunakan style width dinamis
+                style={{ width: `${drawerWidth}px` }}
             >
-                {/* --- RESIZE HANDLE (PEGANGAN GESER) --- */}
+                {/* --- RESIZE HANDLE --- */}
                 <div 
                     onMouseDown={startResizing}
                     className="absolute left-0 top-0 bottom-0 w-1.5 bg-slate-200 hover:bg-blue-400 cursor-ew-resize z-10 transition-colors flex items-center justify-center group"
                     title="Geser untuk mengubah lebar"
                 >
-                    {/* Icon Grip opsional agar lebih jelas */}
                     <GripVertical size={12} className="text-slate-400 group-hover:text-white opacity-0 group-hover:opacity-100 transition-opacity"/>
                 </div>
                 
-                {/* KONTEN DRAWER (Dibungkus div flex-col agar rapi) */}
+                {/* KONTEN DRAWER */}
                 <div className="flex-1 flex flex-col h-full border-l border-slate-200 bg-slate-50/50">
                     
                     {/* HEADER */}
@@ -231,9 +286,104 @@ const PointInputModal = ({
                         
                         {/* FORM SECTION */}
                         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
-                            <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wide border-b pb-2 mb-4">Form Input</h4>
+                            <div className="flex items-center justify-between border-b pb-2 mb-2">
+                                <h4 className="text-sm font-bold text-slate-800 uppercase tracking-wide">Form Input</h4>
+                                {!editingLogId && hasBatchSupport && (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsBatchMode(prev => !prev);
+                                            setBatchStudentIds(prev => prev.length ? prev : [student.id]);
+                                        }}
+                                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors ${
+                                            isBatchMode
+                                                ? 'bg-blue-600 text-white border-blue-600'
+                                                : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-blue-50 hover:text-blue-600'
+                                        }`}
+                                    >
+                                        <Users size={13} />
+                                        {isBatchMode ? `Massal (${batchStudentIds.length})` : 'Pilih Banyak Siswa'}
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* PANEL PILIH BANYAK SISWA (BATCH) */}
+                            {isBatchMode && !editingLogId && hasBatchSupport && (
+                                <div className="p-3 rounded-xl bg-blue-50/70 border border-blue-200 space-y-2">
+                                    <div className="flex items-center justify-between text-xs font-bold text-blue-800">
+                                        <span>Siswa Sasaran ({batchStudentIds.length} dipilih)</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setBatchStudentIds([student.id])}
+                                            className="text-[11px] underline text-blue-600 hover:text-blue-800"
+                                        >
+                                            Reset ke siswa ini
+                                        </button>
+                                    </div>
+                                    <div className="relative">
+                                        <Search size={14} className="absolute left-2.5 top-2.5 text-slate-400" />
+                                        <input
+                                            type="text"
+                                            value={batchSearch}
+                                            onChange={e => setBatchSearch(e.target.value)}
+                                            placeholder="Cari nama / kelas siswa lain..."
+                                            className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-blue-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                    </div>
+                                    <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                                        {filteredBatchStudents.map(s => {
+                                            const checked = batchStudentIds.includes(s.id);
+                                            return (
+                                                <button
+                                                    key={s.id}
+                                                    type="button"
+                                                    onClick={() => toggleBatchStudent(s.id)}
+                                                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs text-left transition-colors ${
+                                                        checked ? 'bg-blue-600 text-white font-semibold' : 'bg-white text-slate-700 hover:bg-blue-100/70'
+                                                    }`}
+                                                >
+                                                    <span className="truncate">{s.name} <span className={checked ? 'text-blue-100' : 'text-slate-400'}>({s.class})</span></span>
+                                                    {checked && <Check size={13} className="shrink-0" />}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* PRESET CEPAT (SERING DIPAKAI) */}
+                            {quickPresets.length > 0 && (
+                                <div>
+                                    <label className="text-[11px] font-bold text-slate-500 uppercase mb-1.5 flex items-center gap-1">
+                                        <Zap size={12} className="text-amber-500" /> Pilihan Cepat
+                                    </label>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {quickPresets.map(opt => {
+                                            const active = formData.code === String(opt.code);
+                                            return (
+                                                <button
+                                                    key={opt.id || opt.code}
+                                                    type="button"
+                                                    onClick={() => handleSelectOption(opt)}
+                                                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-all text-left max-w-full truncate ${
+                                                        active
+                                                            ? (activeTab === 'violation'
+                                                                ? 'bg-red-600 text-white border-red-600'
+                                                                : 'bg-green-600 text-white border-green-600')
+                                                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50'
+                                                    }`}
+                                                    title={`${opt.code} - ${opt.label}`}
+                                                >
+                                                    <span className="font-bold mr-1">{opt.code}</span>
+                                                    {opt.label.length > 26 ? `${opt.label.slice(0, 26)}...` : opt.label}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
                             
-                            {/* DROPDOWN (DESKRIPSI OTOMATIS DARI SINI) */}
+                            {/* DROPDOWN */}
                             <div className="relative" ref={dropdownRef}>
                                 <label className="block text-xs font-bold text-slate-500 uppercase mb-1.5">
                                     Jenis {activeTab === 'violation' ? 'Pelanggaran' : 'Prestasi'} <span className="text-red-500">*</span>
@@ -288,15 +438,17 @@ const PointInputModal = ({
                                     </div>
                                 </div>
                             </div>
-                            
-                            {/* --- TEXTAREA KETERANGAN TAMBAHAN TELAH DIHAPUS --- */}
 
                             {/* TOMBOL AKSI */}
                             <div className="flex gap-3 pt-4">
                                 {editingLogId && <button onClick={resetForm} className="px-4 py-3 rounded-xl bg-slate-100 text-slate-600 font-bold text-sm hover:bg-slate-200 transition-colors">Batal Edit</button>}
                                 <button onClick={handleSubmit} className={`flex-1 py-3 rounded-xl text-white font-bold shadow-md flex items-center justify-center gap-2 hover:brightness-110 active:scale-95 transition-all ${editingLogId ? 'bg-orange-500' : (activeTab === 'violation' ? 'bg-red-600' : 'bg-green-600')}`}>
                                     {editingLogId ? <RefreshCcw size={18}/> : <PlusCircle size={18}/>} 
-                                    {editingLogId ? 'Simpan Perubahan' : 'Simpan Data'}
+                                    {editingLogId
+                                        ? 'Simpan Perubahan'
+                                        : (isBatchMode && hasBatchSupport
+                                            ? `Simpan (${batchStudentIds.length} Siswa)`
+                                            : 'Simpan Data')}
                                 </button>
                             </div>
                         </div>

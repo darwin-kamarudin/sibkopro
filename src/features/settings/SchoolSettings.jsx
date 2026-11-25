@@ -1,11 +1,45 @@
 import React, { useState, useEffect } from 'react';
-import { 
-    Settings, Save, Image as ImageIcon, MapPin, 
-    CalendarClock, Building2, FileSignature, 
-    UploadCloud, ChevronRight, Link as LinkIcon, Trash2, Eye 
-} from 'lucide-react';
+import { Settings, Save, Image as ImageIcon, MapPin, CalendarClock, Building2, FileSignature, UploadCloud, ChevronRight, Link as LinkIcon, Trash2, Eye, Plus, Bold } from 'lucide-react';
 
-const SchoolSettings = ({ settings, onSave }) => {
+const KOP_FONTS = ['Default Sistem', 'Times New Roman', 'Arial', 'Tahoma', 'Bookman Old Style'];
+const FONT_CSS = {
+    'Default Sistem': 'system-ui, sans-serif',
+    'Times New Roman': "'Times New Roman', serif",
+    'Arial': 'Arial, sans-serif',
+    'Tahoma': 'Tahoma, sans-serif',
+    'Bookman Old Style': "'Bookman Old Style', serif",
+};
+const KOP_PLACEHOLDER = ['PEMERINTAH KABUPATEN ...', 'DINAS PENDIDIKAN ...', 'SMK NEGERI 1 ...'];
+
+// Data lama (government, department, name, address) menjadi nilai awal kop
+const defaultKopBaris = (f) => [
+    { text: f.government || '', size: '10', bold: true },
+    { text: f.department || '', size: '11', bold: true },
+    { text: f.name || '', size: '13', bold: true },
+];
+const defaultKopAlamat = (f) => {
+    const rows = String(f.address || '').split('\n').filter(Boolean).map(t => ({ text: t, size: '9', bold: false }));
+    if (f.address2) rows.push({ text: f.address2, size: '9', bold: false });
+    return rows.length ? rows : [{ text: '', size: '9', bold: false }];
+};
+
+// Menyimpan data kop juga ke field lama agar dokumen lain (surat, dashboard) tetap konsisten
+const siapkanPayload = (f) => {
+    const kopBaris = f.kopBaris || defaultKopBaris(f);
+    const kopAlamat = f.kopAlamat || defaultKopAlamat(f);
+    return {
+        ...f,
+        kopBaris,
+        kopAlamat,
+        government: kopBaris[0].text,
+        department: kopBaris[1].text,
+        name: kopBaris[2].text,
+        address: kopAlamat.map(r => r.text).filter(Boolean).join('\n'),
+        address2: '',
+    };
+};
+
+const SchoolSettings = ({ settings, onSave, tabAktif, onTabAktifChange }) => {
     // Default State
     const [form, setForm] = useState({ 
         academicYear: '2025/2026',
@@ -26,7 +60,41 @@ const SchoolSettings = ({ settings, onSave }) => {
     });
     
     // Default tab set to 'academic' sesuai urutan baru
-    const [activeTab, setActiveTab] = useState('academic');
+    const [tabLokal, setTabLokal] = useState('academic');
+    const activeTab = tabAktif || tabLokal;
+    const setActiveTab = (id) => { if (onTabAktifChange) onTabAktifChange(id); else setTabLokal(id); };
+
+    const kopBaris = form.kopBaris || defaultKopBaris(form);
+    const kopAlamat = form.kopAlamat || defaultKopAlamat(form);
+    const kopFont = form.kopFont || 'Arial';
+
+    const ubahKop = (i, patch) => setForm(f => {
+        const base = f.kopBaris || defaultKopBaris(f);
+        return { ...f, kopBaris: base.map((r, j) => (j === i ? { ...r, ...patch } : r)) };
+    });
+    const ubahAlamat = (i, patch) => setForm(f => {
+        const base = f.kopAlamat || defaultKopAlamat(f);
+        return { ...f, kopAlamat: base.map((r, j) => (j === i ? { ...r, ...patch } : r)) };
+    });
+    const tambahAlamat = () => setForm(f => {
+        const base = f.kopAlamat || defaultKopAlamat(f);
+        return { ...f, kopAlamat: [...base, { text: '', size: '9', bold: false }] };
+    });
+    const hapusAlamat = (i) => setForm(f => {
+        const base = f.kopAlamat || defaultKopAlamat(f);
+        return { ...f, kopAlamat: base.length > 1 ? base.filter((_, j) => j !== i) : base };
+    });
+    const pilihLogo = (e, key) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (file.size > 2 * 1024 * 1024) {
+            window.alert('Mohon pilih gambar logo dengan ukuran di bawah 2MB.');
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => setForm(f => ({ ...f, [key]: reader.result }));
+        reader.readAsDataURL(file);
+    };
     const [isSaving, setIsSaving] = useState(false);
 
     useEffect(() => {
@@ -57,7 +125,7 @@ const SchoolSettings = ({ settings, onSave }) => {
         setIsSaving(true);
         // Simulasi loading save agar UX lebih terasa
         setTimeout(() => {
-            onSave(form);
+            onSave(siapkanPayload(form));
             setIsSaving(false);
             alert("Pengaturan berhasil disimpan!");
         }, 600);
@@ -66,8 +134,7 @@ const SchoolSettings = ({ settings, onSave }) => {
     // Tabs Configuration
     const TABS = [
         { id: 'academic', label: 'Periode Akademik', icon: CalendarClock, desc: 'Tahun ajaran dan semester aktif' },
-        { id: 'profile', label: 'Profil & Identitas', icon: Building2, desc: 'Nama sekolah, alamat, dan kop surat' },
-        { id: 'assets', label: 'Logo & Aset', icon: ImageIcon, desc: 'Logo kiri dan kanan pada kop surat' },
+        { id: 'kop', label: 'Profil & Kop Surat', icon: Building2, desc: 'Identitas sekolah, logo, font, dan alamat kop' },
         { id: 'officials', label: 'Pejabat Penandatangan', icon: FileSignature, desc: 'Kepala sekolah, BK, dan Kesiswaan' },
     ];
 
@@ -175,122 +242,159 @@ const SchoolSettings = ({ settings, onSave }) => {
                     )}
 
                     {/* --- PROFIL SEKOLAH --- */}
-                    {activeTab === 'profile' && (
-                        <div className="space-y-6">
-                            <SectionHeader title="Profil & Identitas Sekolah" icon={Building2} desc="Informasi ini akan tampil pada Kop Surat dokumen." />
-                            
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div className="space-y-4">
-                                    <InputGroup label="Pemerintah Provinsi / Daerah" name="government" value={form.government} onChange={handleChange} placeholder="PEMERINTAH PROVINSI ..." />
-                                    <InputGroup label="Nama Dinas / Yayasan" name="department" value={form.department} onChange={handleChange} placeholder="DINAS PENDIDIKAN" />
+                    {activeTab === 'kop' && (
+                        <div className="flex flex-col gap-6">
+                            <SectionHeader title="Profil & Kop Surat" icon={Building2} desc="Atur identitas, logo, font, dan alamat kop surat yang tampil pada dokumen PDF." />
+
+                            {/* 1. LOGO KOP */}
+                            <div className="w-full bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+                                <h4 className="text-sm font-bold text-slate-800">Logo Kop</h4>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {[['logo', 'Logo Kiri (Instansi Induk)'], ['logo2', 'Logo Kanan (Sekolah)']].map(([key, label]) => (
+                                        <div key={key}>
+                                            <p className="text-[10px] font-bold text-slate-500 uppercase mb-1 text-center">{label}</p>
+                                            <label className="relative block h-28 border-2 border-dashed border-slate-300 rounded-lg bg-slate-50 hover:border-teal-500 cursor-pointer overflow-hidden">
+                                                {form[key] ? (
+                                                    <img src={form[key]} alt={label} className="absolute inset-0 w-full h-full object-contain p-2" />
+                                                ) : (
+                                                    <span className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">Klik untuk unggah</span>
+                                                )}
+                                                <input type="file" accept="image/png,image/jpeg" className="hidden" onChange={(e) => pilihLogo(e, key)} />
+                                            </label>
+                                            {form[key] && (
+                                                <button type="button" onClick={() => setForm({ ...form, [key]: '' })} className="mt-1 text-[11px] font-bold text-rose-600">Hapus logo</button>
+                                            )}
+                                        </div>
+                                    ))}
                                 </div>
-                                <div className="md:col-span-2">
-                                    <InputGroup label="Nama Sekolah (Satuan Pendidikan)" name="name" value={form.name} onChange={handleChange} placeholder="SMK NEGERI 1..." className="font-bold text-lg" />
-                                </div>
-                                <div className="md:col-span-2">
-                                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Alamat Lengkap</label>
-                                    <textarea 
-                                        name="address" 
-                                        value={form.address} 
-                                        onChange={handleChange} 
-                                        className="w-full p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm h-24 resize-none transition-all"
-                                        placeholder="Jl. Raya No. 1, Kelurahan..."
-                                    />
-                                </div>
-                                <InputGroup label="Info Tambahan (Email/Website)" name="address2" value={form.address2} onChange={handleChange} placeholder="Telp: 021-xxxx | Email: info@sekolah.sch.id" />
+                            </div>
+
+                            {/* 2. JENIS FONT KOP */}
+                            <div className="w-full bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                                <h4 className="text-sm font-bold text-slate-800">Jenis Font Kop</h4>
+                                <select
+                                    value={kopFont}
+                                    onChange={(e) => setForm({ ...form, kopFont: e.target.value })}
+                                    className="w-full p-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:border-teal-700"
+                                >
+                                    {KOP_FONTS.map(f => <option key={f} value={f}>{f}</option>)}
+                                </select>
+                            </div>
+
+                            {/* 3. TITIMANGSA */}
+                            <div className="w-full bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                                <h4 className="text-sm font-bold text-slate-800">Titimangsa</h4>
                                 <InputGroup label="Kota / Tempat Penandatanganan Surat" name="city" value={form.city} onChange={handleChange} placeholder="Contoh: Jakarta" icon={<MapPin size={14}/>} />
-                            </div>
-                        </div>
-                    )}
-
-                    {/* --- LOGO & ASET (UPDATED: WITH LIVE PREVIEW) --- */}
-                    {activeTab === 'assets' && (
-                        <div className="space-y-8">
-                            <SectionHeader title="Logo & Aset Visual" icon={ImageIcon} desc="Upload logo kiri (Pemda/Yayasan) dan logo kanan (Tut Wuri Handayani)." />
-                            
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                                <ImageUploader 
-                                    label="Logo Kiri (Pemda/Instansi)" 
-                                    imageValue={form.logo} 
-                                    onFileChange={(e) => handleFile(e, 'logo')} 
-                                    onUrlChange={(e) => handleUrlChange(e, 'logo')} 
-                                    onRemove={() => setForm({...form, logo: ''})}
-                                />
-                                <ImageUploader 
-                                    label="Logo Kanan (Sekolah/Kemdikbud)" 
-                                    imageValue={form.logo2} 
-                                    onFileChange={(e) => handleFile(e, 'logo2')} 
-                                    onUrlChange={(e) => handleUrlChange(e, 'logo2')} 
-                                    onRemove={() => setForm({...form, logo2: ''})}
-                                />
+                                <p className="text-[11px] text-slate-400">Dipakai sebagai tempat pada titimangsa dokumen.</p>
                             </div>
 
-                            {/* --- LIVE PREVIEW SECTION --- */}
-                            <div className="border border-slate-200 rounded-xl overflow-hidden bg-white shadow-sm mt-4">
-                                <div className="bg-slate-50 border-b border-slate-200 px-4 py-3 flex justify-between items-center">
-                                    <div className="flex items-center gap-2">
-                                        <Eye size={16} className="text-blue-600"/>
-                                        <h3 className="font-bold text-slate-700 text-sm">Live Preview Kop Surat</h3>
+                            {/* 4. BARIS KOP SURAT */}
+                            <div className="w-full bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                                <h4 className="text-sm font-bold text-slate-800">Baris Kop Surat</h4>
+                                {kopBaris.map((row, i) => (
+                                    <div key={i} className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={row.text}
+                                            placeholder={KOP_PLACEHOLDER[i]}
+                                            onChange={(e) => ubahKop(i, { text: e.target.value })}
+                                            className="flex-1 min-w-0 p-2 border border-slate-300 rounded-lg text-sm outline-none focus:border-teal-700"
+                                        />
+                                        <input
+                                            type="number"
+                                            min="6"
+                                            max="30"
+                                            value={row.size}
+                                            onChange={(e) => ubahKop(i, { size: e.target.value })}
+                                            className="w-16 p-2 border border-slate-300 rounded-lg text-xs text-center outline-none focus:border-teal-700"
+                                        />
+                                        <button
+                                            type="button"
+                                            title="Tebal"
+                                            onClick={() => ubahKop(i, { bold: !row.bold })}
+                                            className={`w-9 h-9 flex items-center justify-center shrink-0 rounded-lg border ${row.bold ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-400 border-slate-200'}`}
+                                        >
+                                            <Bold size={14} />
+                                        </button>
                                     </div>
-                                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Tampilan Cetak</span>
-                                </div>
-                                <div className="p-6 bg-slate-100 overflow-x-auto">
-                                    {/* SIMULASI KERTAS */}
-                                    <div className="min-w-[700px] w-full bg-white p-8 shadow-md mx-auto" style={{fontFamily: 'Times New Roman, serif'}}>
-                                        
-                                        {/* KONTEN KOP SURAT */}
-                                        <div className="flex items-center justify-between gap-4 border-b-4 border-double border-black pb-4 mb-2">
-                                            {/* Logo Kiri */}
-                                            <div className="w-24 h-24 flex-shrink-0 flex items-center justify-center">
-                                                {form.logo ? (
-                                                    <img src={form.logo} alt="Logo 1" className="w-full h-full object-contain"/>
-                                                ) : (
-                                                    <div className="w-20 h-20 bg-slate-50 border-2 border-dashed border-slate-200 rounded flex items-center justify-center text-[10px] text-slate-400 text-center p-1 font-sans">
-                                                        Logo Kiri
-                                                    </div>
-                                                )}
-                                            </div>
+                                ))}
+                                <p className="text-[11px] text-slate-400">Ukuran dalam pt. Baris kosong tidak ditampilkan.</p>
+                            </div>
 
-                                            {/* Teks Tengah */}
-                                            <div className="flex-1 text-center text-slate-900">
-                                                <h3 className="text-lg uppercase tracking-wide leading-tight">
-                                                    {form.government || <span className="text-slate-300 bg-slate-50 px-2 italic text-sm">Pemprov / Yayasan...</span>}
-                                                </h3>
-                                                <h3 className="text-lg font-bold uppercase tracking-wide leading-tight">
-                                                    {form.department || <span className="text-slate-300 bg-slate-50 px-2 italic text-sm">Nama Dinas...</span>}
-                                                </h3>
-                                                <h2 className="text-2xl font-black uppercase tracking-wider my-1 leading-none">
-                                                    {form.name || <span className="text-slate-300 bg-slate-50 px-2 italic text-lg">NAMA SEKOLAH...</span>}
-                                                </h2>
-                                                <p className="text-sm leading-tight">
-                                                    {form.address || <span className="text-slate-300 bg-slate-50 px-2 italic">Alamat Lengkap Sekolah...</span>}
-                                                </p>
-                                                <p className="text-xs italic mt-1 text-slate-600">
-                                                    {form.address2 || <span className="text-slate-300 bg-slate-50 px-2">Kontak / Email / Website...</span>}
-                                                </p>
-                                            </div>
+                            {/* 5. ALAMAT & INFO SEKOLAH */}
+                            <div className="w-full bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                                <h4 className="text-sm font-bold text-slate-800">Alamat &amp; Info Sekolah</h4>
+                                {kopAlamat.map((row, i) => (
+                                    <div key={i} className="flex items-center gap-2">
+                                        <input
+                                            type="text"
+                                            value={row.text}
+                                            placeholder={i === 0 ? 'Jl. Raya No. 1, Kelurahan...' : 'Telp / Email / Website'}
+                                            onChange={(e) => ubahAlamat(i, { text: e.target.value })}
+                                            className="flex-1 min-w-0 p-2 border border-slate-300 rounded-lg text-sm outline-none focus:border-teal-700"
+                                        />
+                                        <input
+                                            type="number"
+                                            min="6"
+                                            max="30"
+                                            value={row.size}
+                                            onChange={(e) => ubahAlamat(i, { size: e.target.value })}
+                                            className="w-16 p-2 border border-slate-300 rounded-lg text-xs text-center outline-none focus:border-teal-700"
+                                        />
+                                        <button
+                                            type="button"
+                                            title="Tebal"
+                                            onClick={() => ubahAlamat(i, { bold: !row.bold })}
+                                            className={`w-9 h-9 flex items-center justify-center shrink-0 rounded-lg border ${row.bold ? 'bg-teal-700 text-white border-teal-700' : 'bg-white text-slate-400 border-slate-200'}`}
+                                        >
+                                            <Bold size={14} />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            title="Hapus baris"
+                                            disabled={kopAlamat.length <= 1}
+                                            onClick={() => hapusAlamat(i)}
+                                            className="w-9 h-9 flex items-center justify-center shrink-0 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-30"
+                                        >
+                                            <Trash2 size={14} />
+                                        </button>
+                                    </div>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={tambahAlamat}
+                                    className="text-xs font-bold px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 hover:bg-slate-200 flex items-center gap-1.5"
+                                >
+                                    <Plus size={14} /> Tambah Baris Alamat
+                                </button>
+                            </div>
 
-                                            {/* Logo Kanan */}
-                                            <div className="w-24 h-24 flex-shrink-0 flex items-center justify-center">
-                                                {form.logo2 ? (
-                                                    <img src={form.logo2} alt="Logo 2" className="w-full h-full object-contain"/>
-                                                ) : (
-                                                    <div className="w-20 h-20 bg-slate-50 border-2 border-dashed border-slate-200 rounded flex items-center justify-center text-[10px] text-slate-400 text-center p-1 font-sans">
-                                                        Logo Kanan
-                                                    </div>
-                                                )}
-                                            </div>
+                            {/* 6. PRATINJAU KOP */}
+                            <div className="w-full bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                                <h4 className="text-sm font-bold text-slate-800">Pratinjau Kop</h4>
+                                <div className="border border-dashed border-slate-300 rounded-lg p-5 bg-white" style={{ fontFamily: FONT_CSS[kopFont] || FONT_CSS['Arial'] }}>
+                                    <div className="flex items-center justify-between gap-4">
+                                        <div className="w-16 h-16 shrink-0 flex items-center justify-center">
+                                            {form.logo && <img src={form.logo} alt="Logo kiri" className="w-full h-full object-contain" />}
+                                        </div>
+                                        <div className="flex-1 text-center min-w-0">
+                                            {kopBaris.filter(r => r.text).map((r, i) => (
+                                                <div key={'b' + i} style={{ fontSize: `${r.size}pt`, fontWeight: r.bold ? 'bold' : 'normal', lineHeight: 1.25 }}>{r.text}</div>
+                                            ))}
+                                            {kopAlamat.filter(r => r.text).map((r, i) => (
+                                                <div key={'a' + i} style={{ fontSize: `${r.size}pt`, fontWeight: r.bold ? 'bold' : 'normal', lineHeight: 1.4 }}>{r.text}</div>
+                                            ))}
+                                        </div>
+                                        <div className="w-16 h-16 shrink-0 flex items-center justify-center">
+                                            {form.logo2 && <img src={form.logo2} alt="Logo kanan" className="w-full h-full object-contain" />}
                                         </div>
                                     </div>
-                                    <p className="text-center text-xs text-slate-400 mt-4 font-sans">
-                                        *Preview ini mensimulasikan tata letak pada dokumen surat resmi.
-                                    </p>
+                                    <div className="border-b-2 border-slate-800 mt-3" />
                                 </div>
                             </div>
                         </div>
                     )}
 
-                    {/* --- PEJABAT --- */}
                     {activeTab === 'officials' && (
                         <div className="space-y-8">
                             <SectionHeader title="Pejabat Penandatangan" icon={FileSignature} desc="Nama dan NIP pejabat yang bertanda tangan di dokumen." />

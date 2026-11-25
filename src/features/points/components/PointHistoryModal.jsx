@@ -1,5 +1,6 @@
 import { ensureSignerNips } from '../../../common/utils/signers';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { 
     History, X, Calendar, Printer, Download, ChevronLeft, 
     FileText, ArrowUpDown, AlertOctagon, Clock, PenTool, FileImage, Save,
@@ -10,7 +11,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatIndoDate } from '../../../common/utils/helpers';
 
-const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanctionRules, onUpdateStudent, sanctionMode = 'poin', tataTertib, reportKind = 'all' }) => {
+const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanctionRules, onUpdateStudent, sanctionMode = 'poin', tataTertib, reportKind = 'all', autoPreview = false }) => {
     const [previewUrl, setPreviewUrl] = useState(null);
     
     // --- OPSI CETAK DINAMIS ---
@@ -44,6 +45,17 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
     useEffect(() => {
         return () => { if (previewUrl) URL.revokeObjectURL(previewUrl); };
     }, [previewUrl]);
+
+    // Cetak Buku: langsung membuka pratinjau Laporan Riwayat Pelanggaran & Sanksi (sekali per pembukaan)
+    const handlePreviewRef = useRef(null);
+    const autoPreviewSudah = useRef(false);
+    useEffect(() => {
+        if (!isOpen) { autoPreviewSudah.current = false; return; }
+        if (autoPreview && student && !autoPreviewSudah.current && handlePreviewRef.current) {
+            autoPreviewSudah.current = true;
+            handlePreviewRef.current();
+        }
+    }, [isOpen, student, autoPreview]);
 
     // Handler Simpan NIP
     const handleSaveNip = () => {
@@ -132,13 +144,13 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
             if (settings?.address2) {
                 currentY += 5;
                 doc.setFont('helvetica', 'italic');
-                doc.text(settings?.address2, centerX, currentY, { align: 'center' });
+                doc.text(settings.address2, centerX, currentY, { align: 'center' });
             }
 
             // Logo Dinamis (Ikut Orientasi)
             const logoSize = 24; 
             const logoY = 12;
-            const logoMargin = orientation === 'landscape' ? 20 : 12; // Lebih ke dalam jika landscape
+            const logoMargin = orientation === 'landscape' ? 20 : 12;
 
             if (settings?.logo) { try { doc.addImage(settings.logo, 'PNG', logoMargin, logoY, logoSize, logoSize); } catch (e) {} }
             if (settings?.logo2) { try { doc.addImage(settings.logo2, 'PNG', pageWidth - logoMargin - logoSize, logoY, logoSize, logoSize); } catch (e) {} }
@@ -159,32 +171,25 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
         // 4. IDENTITAS SISWA (DINAMIS & SEIMBANG)
         currentY += 8;
         
-        // --- LOGIKA LEBAR KOLOM DINAMIS ---
-        // Hitung lebar area tabel (Page Width - Margin Kiri Kanan)
         const margin = 14;
         const availableTableWidth = pageWidth - (margin * 2);
-        
-        // Tentukan lebar Label yang FIXED (Tetap) agar teks tidak turun baris
-        const col0_LabelWidth = 35; // Cukup untuk "Orang Tua / Wali"
-        const col2_LabelWidth = 32; // Cukup untuk "Jenis Kelamin" & "Wali Kelas" (dinaikkan jadi 32 agar aman)
-
-        // Sisa ruang dibagi dua untuk Value (Nama Siswa & Nama Guru)
-        // Ini memastikan di Landscape, kedua kolom value melebar sama rata mengisi kertas
+        const col0_LabelWidth = 35;
+        const col2_LabelWidth = 32;
         const remainingWidth = availableTableWidth - col0_LabelWidth - col2_LabelWidth;
         const valueColumnWidth = remainingWidth / 2;
 
         const infoColStyles = {
             0: { cellWidth: col0_LabelWidth, fontStyle: 'bold' }, 
-            1: { cellWidth: valueColumnWidth }, // Dinamis: Setengah sisa ruang
+            1: { cellWidth: valueColumnWidth },
             2: { cellWidth: col2_LabelWidth, fontStyle: 'bold' }, 
-            3: { cellWidth: 'auto' } // Otomatis mengisi sisanya (sama dengan valueColumnWidth)
+            3: { cellWidth: 'auto' }
         };
 
         autoTable(doc, {
             startY: currentY,
             body: [
                 [`Nama Siswa`, `: ${student.name}`, `Kelas`, `: ${student.class}`],
-                [`NISN`, `: ${student.nisn || '-'}`, `Jenis Kelamin`, `: ${student.gender === 'L' ? 'Laki-laki' : 'Perempuan'}`], // Jenis Kelamin aman dengan lebar 32
+                [`NISN`, `: ${student.nisn || '-'}`, `Jenis Kelamin`, `: ${student.gender === 'L' ? 'Laki-laki' : 'Perempuan'}`],
                 [`Orang Tua / Wali`, `: ${student.parentName || student.parent || '-'}`, `Wali Kelas`, `: ${student.homeroomTeacher || '-'}`],
                 [`Semester/T.A`, `: ${settings?.semester || 'Ganjil'} / ${settings?.academicYear || ''}`, `Guru Wali`, `: ${student.guardianTeacher || '-'}`],
             ],
@@ -241,7 +246,6 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
             const prestasiCount = displayLogs.filter(l => l.type === 'achievement').length;
             const headStyle = { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], font: 'helvetica', cellPadding: 2 };
             const bodyStyle = { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], fontStyle: 'bold', cellPadding: 2 };
-            const pageW = doc.internal.pageSize.getWidth();
 
             // A. RINGKASAN KATEGORI
             currentY = doc.lastAutoTable.finalY + 5;
@@ -300,114 +304,111 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                 margin: { left: margin, right: margin }
             });
         } else {
-        // 5. RINGKASAN
-        currentY = doc.lastAutoTable.finalY + 5;
-        autoTable(doc, {
-            startY: currentY,
-            head: [['Poin Pelanggaran', 'Poin Prestasi', 'Akumulasi Poin Akhir']],
-            body: [[student.violationTotal, student.achievementTotal, student.netScore]],
-            theme: 'grid',
-            headStyles: { fillColor: [240, 240, 240], textColor: [0,0,0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: 'helvetica', cellPadding: 2 },
-            bodyStyles: { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], fontStyle: 'bold', cellPadding: 2 },
-            didParseCell: function(data) {
-                if (data.section === 'body') {
-                    if (data.column.index === 0) data.cell.styles.textColor = [220, 38, 38];
-                    if (data.column.index === 1) data.cell.styles.textColor = [22, 163, 74];
-                    if (data.column.index === 2) data.cell.styles.textColor = [37, 99, 235];
-                }
-            },
-            margin: { left: margin, right: margin }
-        });
+            // 5. RINGKASAN
+            currentY = doc.lastAutoTable.finalY + 5;
+            autoTable(doc, {
+                startY: currentY,
+                head: [['Poin Pelanggaran', 'Poin Prestasi', 'Akumulasi Poin Akhir']],
+                body: [[student.violationTotal, student.achievementTotal, student.netScore]],
+                theme: 'grid',
+                headStyles: { fillColor: [240, 240, 240], textColor: [0,0,0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: 'helvetica', cellPadding: 2 },
+                bodyStyles: { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], fontStyle: 'bold', cellPadding: 2 },
+                didParseCell: function(data) {
+                    if (data.section === 'body') {
+                        if (data.column.index === 0) data.cell.styles.textColor = [220, 38, 38];
+                        if (data.column.index === 1) data.cell.styles.textColor = [22, 163, 74];
+                        if (data.column.index === 2) data.cell.styles.textColor = [37, 99, 235];
+                    }
+                },
+                margin: { left: margin, right: margin }
+            });
 
-        // 6. STATUS SANKSI (JIKA ADA)
-        if (activeSanction && student.netScore > 0) {
+            // 6. STATUS SANKSI (JIKA ADA)
+            if (activeSanction && student.netScore > 0) {
+                currentY = doc.lastAutoTable.finalY + 10;
+                doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+                doc.text("A. STATUS SANKSI SAAT INI", margin, currentY - 3);
+                
+                const sanctionColStyles = orientation === 'landscape' 
+                    ? { 0: {cellWidth: 40}, 1: {cellWidth: 'auto'}, 2: {cellWidth: 'auto'} }
+                    : { 0: {cellWidth: 30}, 1: {cellWidth: 'auto', halign: 'left'}, 2: {cellWidth: 'auto', halign: 'left'} };
+
+                autoTable(doc, {
+                    startY: currentY,
+                    head: [['Range Poin', 'Tindak Lanjut', 'Sanksi']],
+                    body: [[`${activeSanction.min} - ${activeSanction.max}`, activeSanction.action || '-', activeSanction.penalty || '-']],
+                    theme: 'grid',
+                    headStyles: { fillColor: [254, 242, 242], textColor: [185, 28, 28], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: 'helvetica', cellPadding: 2 },
+                    bodyStyles: { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], cellPadding: 2 },
+                    columnStyles: sanctionColStyles,
+                    margin: { left: margin, right: margin }
+                });
+            }
+
+            // 7. KRONOLOGI TABEL UTAMA
             currentY = doc.lastAutoTable.finalY + 10;
             doc.setFontSize(10); doc.setFont('helvetica', 'bold');
-            doc.text("A. STATUS SANKSI SAAT INI", margin, currentY - 3);
+            doc.text("B. KRONOLOGI PERUBAHAN POIN", margin, currentY - 3);
             
-            // Kolom Sanksi: Dinamis lebar di Landscape
-            const sanctionColStyles = orientation === 'landscape' 
-                ? { 0: {cellWidth: 40}, 1: {cellWidth: 'auto'}, 2: {cellWidth: 'auto'} }
-                : { 0: {cellWidth: 30}, 1: {cellWidth: 'auto', halign: 'left'}, 2: {cellWidth: 'auto', halign: 'left'} };
+            const tableRows = pdfRows.map((log, index) => {
+                const isViolation = log.type === 'violation';
+                const categoryLabel = isViolation ? 'PELANGGARAN' : 'PRESTASI';
+                return [index + 1, formatIndoDate(log.date), `${categoryLabel}\n${log.description}`, (isViolation ? '+' : '-') + log.value, log.balanceSnapshot, log.sanctionSnapshot];
+            });
+
+            const tableColStyles = orientation === 'portrait'
+                ? {
+                    0: { cellWidth: 12, halign: 'center' }, 
+                    1: { cellWidth: 30, halign: 'center' }, 
+                    2: { cellWidth: 'auto' }, 
+                    3: { cellWidth: 25, halign: 'center', fontStyle: 'bold' }, 
+                    4: { cellWidth: 20, halign: 'center', fontStyle: 'bold' }, 
+                    5: { cellWidth: 40, halign: 'center', fontSize: 9 } 
+                  }
+                : {
+                    0: { cellWidth: 15, halign: 'center' }, 
+                    1: { cellWidth: 35, halign: 'center' }, 
+                    2: { cellWidth: 'auto' },
+                    3: { cellWidth: 30, halign: 'center', fontStyle: 'bold' }, 
+                    4: { cellWidth: 30, halign: 'center', fontStyle: 'bold' }, 
+                    5: { cellWidth: 60, halign: 'center', fontSize: 9 } 
+                  };
 
             autoTable(doc, {
                 startY: currentY,
-                head: [['Range Poin', 'Tindak Lanjut', 'Sanksi']],
-                body: [[`${activeSanction.min} - ${activeSanction.max}`, activeSanction.action || '-', activeSanction.penalty || '-']],
+                head: [["No", "Tanggal", "Keterangan / Uraian", "Perubahan", "Saldo", "Status Sanksi"]],
+                body: tableRows,
                 theme: 'grid',
-                headStyles: { fillColor: [254, 242, 242], textColor: [185, 28, 28], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: 'helvetica', cellPadding: 2 },
-                bodyStyles: { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], cellPadding: 2 },
-                columnStyles: sanctionColStyles,
+                headStyles: { 
+                    fillColor: [255, 247, 237], 
+                    textColor: [0, 0, 0], 
+                    fontStyle: 'bold', 
+                    halign: 'center', 
+                    valign: 'middle', 
+                    font: 'helvetica', 
+                    fontSize: 9, 
+                    lineWidth: 0.1, 
+                    lineColor: [0,0,0],
+                    cellPadding: 2 
+                },
+                styles: { 
+                    font: 'helvetica', 
+                    fontSize: 9, 
+                    cellPadding: 1.5,
+                    valign: 'top', 
+                    lineWidth: 0.1, 
+                    lineColor: [0,0,0] 
+                },
+                columnStyles: tableColStyles,
+                didParseCell: function(data) {
+                    if (data.section === 'body' && data.column.index === 3) data.cell.styles.textColor = (pdfRows[data.row.index].type === 'violation') ? [220, 38, 38] : [22, 163, 74];
+                    if (data.section === 'body' && data.column.index === 4) data.cell.styles.textColor = [37, 99, 235];
+                },
                 margin: { left: margin, right: margin }
             });
         }
 
-        // 7. KRONOLOGI TABEL UTAMA
-        currentY = doc.lastAutoTable.finalY + 10;
-        doc.setFontSize(10); doc.setFont('helvetica', 'bold');
-        doc.text("B. KRONOLOGI PERUBAHAN POIN", margin, currentY - 3);
-        
-        const tableRows = pdfRows.map((log, index) => {
-            const isViolation = log.type === 'violation';
-            const categoryLabel = isViolation ? 'PELANGGARAN' : 'PRESTASI';
-            return [index + 1, formatIndoDate(log.date), `${categoryLabel}\n${log.description}`, (isViolation ? '+' : '-') + log.value, log.balanceSnapshot, log.sanctionSnapshot];
-        });
-
-        // Kolom Tabel: Dinamis Portrait vs Landscape
-        const tableColStyles = orientation === 'portrait'
-            ? { // Portrait (Rapat & Efisien)
-                0: { cellWidth: 12, halign: 'center' }, 
-                1: { cellWidth: 30, halign: 'center' }, 
-                2: { cellWidth: 'auto' }, 
-                3: { cellWidth: 25, halign: 'center', fontStyle: 'bold' }, 
-                4: { cellWidth: 20, halign: 'center', fontStyle: 'bold' }, 
-                5: { cellWidth: 40, halign: 'center', fontSize: 9 } 
-              }
-            : { // Landscape (Lebih Luas)
-                0: { cellWidth: 15, halign: 'center' }, 
-                1: { cellWidth: 35, halign: 'center' }, 
-                2: { cellWidth: 'auto' }, // Deskripsi ambil sisa ruang
-                3: { cellWidth: 30, halign: 'center', fontStyle: 'bold' }, 
-                4: { cellWidth: 30, halign: 'center', fontStyle: 'bold' }, 
-                5: { cellWidth: 60, halign: 'center', fontSize: 9 } 
-              };
-
-        autoTable(doc, {
-            startY: currentY,
-            head: [["No", "Tanggal", "Keterangan / Uraian", "Perubahan", "Saldo", "Status Sanksi"]],
-            body: tableRows,
-            theme: 'grid',
-            headStyles: { 
-                fillColor: [255, 247, 237], 
-                textColor: [0, 0, 0], 
-                fontStyle: 'bold', 
-                halign: 'center', 
-                valign: 'middle', 
-                font: 'helvetica', 
-                fontSize: 9, 
-                lineWidth: 0.1, 
-                lineColor: [0,0,0],
-                cellPadding: 2 
-            },
-            styles: { 
-                font: 'helvetica', 
-                fontSize: 9, 
-                cellPadding: 1.5, // Padding isi rapat (1.5)
-                valign: 'top', 
-                lineWidth: 0.1, 
-                lineColor: [0,0,0] 
-            },
-            columnStyles: tableColStyles,
-            didParseCell: function(data) {
-                if (data.section === 'body' && data.column.index === 3) data.cell.styles.textColor = (pdfRows[data.row.index].type === 'violation') ? [220, 38, 38] : [22, 163, 74];
-                if (data.section === 'body' && data.column.index === 4) data.cell.styles.textColor = [37, 99, 235];
-            },
-            margin: { left: margin, right: margin }
-        });
-
-        }
-
-        // 8. TANDA TANGAN DINAMIS (POSISI MENYESUAIKAN LEBAR KERTAS)
+        // 8. TANDA TANGAN DINAMIS
         let finalY = doc.lastAutoTable.finalY + 15;
         if (finalY > pageHeight - 60) { doc.addPage(); finalY = 20; }
 
@@ -415,7 +416,6 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
         const city = settings?.city || 'Tempat';
         doc.setFontSize(11); doc.setFont('helvetica', 'normal');
 
-        // Koordinat Dinamis berdasarkan PageWidth
         const leftX = 50; 
         const rightX = pageWidth - 50; 
         const centerXCoord = pageWidth / 2;
@@ -444,75 +444,50 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
         const hasWK = signOptions.vicePrincipal;
         const hasKS = signOptions.principal;
 
-        // --- LOGIKA POSISI TANDA TANGAN ---
-
-        // 1. SEMUA DIPILIH (Wali + BK + Waka + Kepsek)
-        // Posisi: Wali (Kiri), BK (Kanan) -> Bawahnya: Waka (Kiri), Kepsek (Kanan)
         if (hasHR && hasBK && hasWK && hasKS) {
             row1_Left = p_homeroom;
             row1_Right = p_counselor;
             row2_Left = p_vice;
             row2_Right = p_head;
         }
-        // 2. Wali + BK + (Salah satu Atasan: Kepsek ATAU Waka)
-        // Posisi: Wali (Kiri), BK (Kanan) -> Bawahnya: Atasan (Tengah)
         else if (hasHR && hasBK && (hasKS || hasWK)) {
             row1_Left = p_homeroom;
             row1_Right = p_counselor;
             row2_Center = hasKS ? p_head : p_vice;
         }
-        // 3. Hanya Wali + BK
-        // Posisi: Wali (Kiri), BK (Kanan)
         else if (hasHR && hasBK) {
             row1_Left = p_homeroom;
             row1_Right = p_counselor;
         }
-        // 4. BK + (Kepsek ATAU Waka) -> TANPA Wali Kelas
-        // Posisi: Atasan (Kiri - Mengetahui), BK (Kanan - Ada Tanggal)
         else if (hasBK && !hasHR && (hasKS || hasWK)) {
-            row1_Left = hasKS ? p_head : p_vice; // Atasan di kiri
-            row1_Right = p_counselor;            // BK di kanan
+            row1_Left = hasKS ? p_head : p_vice;
+            row1_Right = p_counselor;
         }
-        // 5. Hanya BK
-        // Posisi: BK (Kanan - Ada Tanggal)
         else if (hasBK && !hasHR && !hasWK && !hasKS) {
             row1_Right = p_counselor;
         }
-        // Fallback (Logika default lainnya)
         else {
-            // Jika hanya Wali Kelas
             if (hasHR && !hasBK && !hasWK && !hasKS) row1_Right = p_homeroom;
-            // Jika ada Wali dan Atasan saja (jarang terjadi tapi dicover)
             else if (hasHR && (hasKS || hasWK)) {
                 row1_Left = p_homeroom;
                 row1_Right = hasKS ? p_head : p_vice;
             }
         }
 
-        // --- RENDER LOGIC ---
-
-        // Helper: Cek apakah object di kiri adalah Atasan (agar muncul "Mengetahui")
-        // Ini khusus untuk Kasus No. 4
         const isApprover = (obj) => obj === p_head || obj === p_vice;
 
-        // Render Baris 1
         if (row1_Left) {
-            // Jika Atasan ada di Kiri (Kasus 4), tambahkan "Mengetahui," di atasnya
             if (isApprover(row1_Left)) {
                 doc.text("Mengetahui,", leftX, finalY, { align: 'center' });
             }
             renderSigBlock(row1_Left.title, row1_Left.name, row1_Left.nip, leftX, false);
         }
         if (row1_Right) {
-            // Param true = Tampilkan Tanggal di atasnya
             renderSigBlock(row1_Right.title, row1_Right.name, row1_Right.nip, rightX, true);
         }
 
-        // Render Baris 2 (Jika ada)
         if (row2_Left || row2_Right || row2_Center) {
-            finalY += 45; // Turun baris
-            
-            // Label Mengetahui untuk Baris 2 (Tengah/Umum)
+            finalY += 45;
             doc.text("Mengetahui,", centerXCoord, finalY - 5, { align: 'center' });
 
             if (row2_Center) {
@@ -527,12 +502,13 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
     };
 
     const handlePreview = () => { try { const doc = createPDFDoc(); setPreviewUrl(URL.createObjectURL(doc.output('blob'))); } catch (error) { alert(`Gagal preview: ${error.message}`); } };
+    handlePreviewRef.current = handlePreview;
     const handleDownload = () => {
         if (!ensureSignerNips(settings, signOptions)) return; try { const doc = createPDFDoc(); doc.save(`Kronologi_Poin_${student.name.replace(/\s+/g, '_')}.pdf`); } catch (error) { alert(`Gagal download: ${error.message}`); } };
     const toggleSign = (key) => setSignOptions(prev => ({ ...prev, [key]: !prev[key] }));
 
-    return (
-        <div className="fixed inset-0 z-[100] bg-white animate-in slide-in-from-bottom-5 duration-300 flex flex-col">
+    return createPortal(
+        <div className="fixed inset-0 z-[9999] bg-white animate-in slide-in-from-bottom-5 duration-300 flex flex-col m-0">
             {/* HEADER */}
             <div className="bg-white border-b border-slate-200 px-6 py-4 flex flex-col md:flex-row justify-between items-center shadow-sm sticky top-0 z-20 gap-4">
                 <div>
@@ -641,7 +617,8 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                     </div>
                 )}
             </div>
-        </div>
+        </div>,
+        document.body
     );
 };
 

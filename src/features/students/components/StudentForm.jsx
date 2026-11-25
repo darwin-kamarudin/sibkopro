@@ -23,7 +23,7 @@ const StudentForm = ({ initialData, onSubmit, onCancel, isEditing }) => {
 
     // Default State (Ditambah photoUrl)
     const defaultState = { 
-        nisn: '', name: '', class: '', gender: 'L', 
+        nisn: '', name: '', class: '', gender: 'L', religion: '', 
         pob: '', dob: '', address: '', googleMapsLink: '', locationPhotoUrl: '', photoUrl: '', phone: '',
         fatherName: '', fatherJob: '', fatherPhone: '', fatherDeceased: false,
         motherName: '', motherJob: '', motherPhone: '', motherDeceased: false,
@@ -143,6 +143,18 @@ const StudentForm = ({ initialData, onSubmit, onCancel, isEditing }) => {
                         <div>
                             <label className="text-[11px] font-bold text-slate-500 uppercase mb-1 block">Jenis Kelamin</label>
                             <select className="w-full p-2.5 border rounded-lg bg-white text-sm" value={formData.gender} onChange={e=>setFormData({...formData, gender: e.target.value})}><option value="L">Laki-laki</option><option value="P">Perempuan</option></select>
+                        </div>
+                        <div>
+                            <label className="text-[11px] font-bold text-slate-500 uppercase mb-1 block">Agama</label>
+                            <select className="w-full p-2.5 border rounded-lg bg-white text-sm" value={formData.religion || ''} onChange={e=>setFormData({...formData, religion: e.target.value})}>
+                                <option value="">-- Pilih Agama --</option>
+                                <option value="Islam">Islam</option>
+                                <option value="Kristen">Kristen</option>
+                                <option value="Katolik">Katolik</option>
+                                <option value="Hindu">Hindu</option>
+                                <option value="Buddha">Buddha</option>
+                                <option value="Konghucu">Konghucu</option>
+                            </select>
                         </div>
                         <InputGroup label="Tempat Lahir" value={formData.pob} onChange={e=>setFormData({...formData, pob: e.target.value})} />
                         <InputGroup label="Tanggal Lahir" type="date" value={formData.dob} onChange={e=>setFormData({...formData, dob: e.target.value})} />
