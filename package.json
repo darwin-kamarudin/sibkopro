@@ -2,7 +2,7 @@
  "homepage": "https://sibko.lapele.my.id",
  "name": "sibkopro",
  "private": true,
- "version": "1.0.0",
+ "version": "0.0.2",
  "type": "module",
  "scripts": {
   "dev": "vite",

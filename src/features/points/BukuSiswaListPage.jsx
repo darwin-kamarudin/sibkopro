@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, Filter, BookOpen, ChevronLeft, ChevronRight, CheckCircle2, Printer } from 'lucide-react';
 import BukuSiswaCetakModal from './BukuSiswaCetakModal';
+import PeriodeSelect from '../../common/components/PeriodeSelect';
+import { periodeDariKunci, cocokPeriode, kunciPeriode } from '../../common/utils/periode';
 
 // ============================================================================
 // BUKU REKAM JEJAK SISWA
@@ -9,9 +11,13 @@ import BukuSiswaCetakModal from './BukuSiswaCetakModal';
 // ============================================================================
 const ITEMS_PER_PAGE = 10;
 
-const BukuSiswaListPage = ({ students = [], pointLogs = [], journals = [], settings, sanctionRules = [], sanctionMode = 'poin', tataTertib }) => {
+const BukuSiswaListPage = ({ students = [], pointLogs = [], journals = [], settings, sanctionRules = [], sanctionMode = 'poin', tataTertib, guruNama = '', onSimpanPengaturanCetak }) => {
     const [search, setSearch] = useState('');
     const [classFilter, setClassFilter] = useState('');
+    const [periodeKey, setPeriodeKey] = useState('');
+    const periodeFilter = periodeDariKunci(periodeKey);
+    const pointLogsP = useMemo(() => (pointLogs || []).filter(l => cocokPeriode(l, periodeFilter)), [pointLogs, periodeFilter]);
+    const journalsP = useMemo(() => (journals || []).filter(j => cocokPeriode(j, periodeFilter)), [journals, periodeFilter]);
     const [selected, setSelected] = useState(null);
     const [currentPage, setCurrentPage] = useState(1);
 
@@ -23,14 +29,14 @@ const BukuSiswaListPage = ({ students = [], pointLogs = [], journals = [], setti
     // Rekap poin per siswa
     const rekap = useMemo(() => {
         const map = {};
-        (pointLogs || []).forEach((l) => {
+        (pointLogsP || []).forEach((l) => {
             if (!map[l.studentId]) map[l.studentId] = { pelanggaran: 0, prestasi: 0, violation: 0, achievement: 0 };
             const v = parseInt(l.value || 0, 10);
             if (l.type === 'violation') { map[l.studentId].pelanggaran += 1; map[l.studentId].violation += v; }
             if (l.type === 'achievement') { map[l.studentId].prestasi += 1; map[l.studentId].achievement += v; }
         });
         return map;
-    }, [pointLogs]);
+    }, [pointLogsP]);
 
     const rows = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -82,6 +88,7 @@ const BukuSiswaListPage = ({ students = [], pointLogs = [], journals = [], setti
                     <Search size={16} className="absolute left-3 top-3 text-slate-400" />
                     <input className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-teal-500" placeholder="Cari nama atau NISN..." value={search} onChange={(e) => setSearch(e.target.value)} />
                 </div>
+                <PeriodeSelect value={periodeKey} onChange={(p) => setPeriodeKey(kunciPeriode(p))} kumpulan={pointLogs} className="md:w-56" />
                 <div className="relative md:w-56">
                     <Filter size={16} className="absolute left-3 top-3 text-slate-400" />
                     <select className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-teal-500" value={classFilter} onChange={(e) => setClassFilter(e.target.value)}>
@@ -167,12 +174,15 @@ const BukuSiswaListPage = ({ students = [], pointLogs = [], journals = [], setti
                 isOpen={!!selected}
                 onClose={() => setSelected(null)}
                 student={selected}
-                pointLogs={pointLogs}
-                journals={journals}
+                pointLogs={pointLogsP}
+                periode={periodeFilter}
+                journals={journalsP}
                 sanctionRules={sanctionRules}
                 settings={settings}
                 tataTertib={tataTertib}
                 sanctionMode={sanctionMode}
+                guruNama={guruNama}
+                onSimpanPengaturanCetak={onSimpanPengaturanCetak}
             />
         </div>
     );

@@ -1,91 +1,58 @@
-import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatIndoDate } from '../../common/utils/helpers';
 import { hitungStatusPasal } from '../../common/utils/tataTertib';
+import { mulaiDokumen, tulisJudul, tutupDokumen } from '../../common/pdf/pdfDokumen';
 
-// ============================================================================
-// PDF BUKU REKAM JEJAK SISWA
-// Opsi cetak: ukuran kertas (A4/F4), orientasi (potret/lanskap), kop surat,
-// dan tanda tangan yang dipilih (Wali Kelas, Waka, Kepsek, Guru BK, Orang Tua/Wali).
-// ============================================================================
-
-export const SIGNER_ORDER = ['homeroom', 'vicePrincipal', 'principal', 'counselor', 'parent'];
-
-const pejabatDari = (settings = {}, student = {}, homeroomNip = '') => ({
-    homeroom: { jabatan: 'Wali Kelas', nama: student.homeroomTeacher || '', nip: homeroomNip || student.homeroomTeacherNip || '' },
-    vicePrincipal: { jabatan: 'Waka Kesiswaan', nama: settings.viceStudent || settings.studentAffairs || '', nip: settings.nipViceStudent || settings.nipStudentAffairs || '' },
-    principal: { jabatan: 'Kepala Sekolah', nama: settings.headmaster || settings.principal || '', nip: settings.nipHeadmaster || settings.nipPrincipal || '' },
-    counselor: { jabatan: 'Guru BK / Konselor', nama: settings.counselor || '', nip: settings.nipCounselor || '' },
-});
-
+// PDF Buku Rekam Jejak Siswa. Kop, font, kertas, orientasi, dan blok TTD
+// berasal dari mesin cetak global (common/pdf). Fungsi ini sinkron.
 export const buildBukuSiswaPdf = ({
     student, pointData, counselingHistory = [], counselingPrivacy = 'mask',
-    settings = {}, isPasal, tataTertib, signOptions = {},
+    settings = {}, isPasal, tataTertib, guruNama = '',
     showSanctionHistory = true, showCounselingHistory = true,
-    paperSize = 'a4', orientation = 'portrait', showLetterhead = true, homeroomNip = '',
+    cetak = {},
 }) => {
-    const formatKertas = paperSize === 'f4' ? [215, 330] : 'a4';
-    const doc = new jsPDF({ orientation: orientation === 'landscape' ? 'landscape' : 'portrait', unit: 'mm', format: formatKertas });
-    const pageW = doc.internal.pageSize.getWidth();
-    const pageH = doc.internal.pageSize.getHeight();
-    const centerX = pageW / 2;
-    const margin = 14;
-    const usable = pageW - margin * 2;
-    const k = usable / 182; // skala lebar kolom agar pas di potret maupun lanskap
+    const ctx = mulaiDokumen({ jenisDokumen: 'rekamJejak', settings, student, guruNama, opsi: cetak });
+    const { doc, font, ML, MR, usable } = ctx;
+    const k = usable / 182;
     const w = (n) => n * k;
+    const margin = ML;
 
-    const headStyle = { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], font: 'helvetica', cellPadding: 1 };
-    const bodyStyle = { font: 'helvetica', fontSize: 9, lineWidth: 0.1, lineColor: [0, 0, 0], cellPadding: 1.8, valign: 'top' };
-    const grid = { theme: 'grid', headStyles: headStyle, styles: bodyStyle, margin: { left: margin, right: margin } };
-    const sectionTitle = (text, y) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.text(text, margin, y); };
-    const ensureSpace = (y, need) => { if (y + need > pageH - 20) { doc.addPage(); return 20; } return y; };
+    const headStyle = { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], font, cellPadding: 1 };
+    const bodyStyle = { font, fontSize: 9, lineWidth: 0.1, lineColor: [0, 0, 0], cellPadding: 1.8, valign: 'top' };
+    const grid = { theme: 'grid', headStyles: headStyle, styles: bodyStyle, margin: { left: ML, right: MR } };
+    const sectionTitle = (text, y) => { doc.setFont(font, 'bold'); doc.setFontSize(10); doc.text(text, margin, y); };
+    const ensureSpace = (y, need) => { if (y + need > ctx.H - 20) { doc.addPage(); return 20; } return y; };
 
     const logs = pointData?.logs || [];
     const sorted = [...logs].sort((a, b) => new Date(a.date) - new Date(b.date));
     const violations = sorted.filter(l => l.type === 'violation');
     const achievements = sorted.filter(l => l.type === 'achievement');
 
-    // ---------- KOP (opsional) ----------
-    let y = 12;
-    if (showLetterhead) {
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(12);
-        doc.text((settings.government || 'PEMERINTAH PROVINSI ...').toUpperCase(), centerX, y, { align: 'center' }); y += 6;
-        doc.text((settings.department || 'DINAS PENDIDIKAN').toUpperCase(), centerX, y, { align: 'center' }); y += 7;
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-        doc.text((settings.name || 'NAMA SEKOLAH ANDA').toUpperCase(), centerX, y, { align: 'center' }); y += 6;
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-        doc.text(settings.address || 'Alamat Sekolah...', centerX, y, { align: 'center' });
-        if (settings.address2) { y += 5; doc.setFont('helvetica', 'italic'); doc.text(settings.address2, centerX, y, { align: 'center' }); }
-        const logoSize = 24, logoY = 12, logoMargin = orientation === 'landscape' ? 20 : 12;
-        if (settings.logo) { try { doc.addImage(settings.logo, 'PNG', logoMargin, logoY, logoSize, logoSize); } catch (e) { /* abaikan */ } }
-        if (settings.logo2) { try { doc.addImage(settings.logo2, 'PNG', pageW - logoMargin - logoSize, logoY, logoSize, logoSize); } catch (e) { /* abaikan */ } }
-        y += 6; doc.setLineWidth(0.5); doc.line(10, y, pageW - 10, y); doc.setLineWidth(0.1); y += 10;
-    } else {
-        y = 16;
-    }
+    // JUDUL + TAHUN AJARAN & SEMESTER
+    const ta = cetak.periode?.academicYear || settings.academicYear || '-';
+    const smt = cetak.periode?.semester || settings.semester || '-';
+    tulisJudul(ctx, 'BUKU CATATAN REKAM JEJAK SISWA', `Tahun Ajaran: ${ta}     Semester: ${smt}`);
+    let y = ctx.y;
 
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
-    doc.text('BUKU CATATAN REKAM JEJAK SISWA', centerX, y, { align: 'center' });
-    doc.line(centerX - 60, y + 1, centerX + 60, y + 1);
-    y += 6;
-
-    // ---------- IDENTITAS ----------
+    // IDENTITAS: kiri = identitas siswa, kanan = wali & orang tua
+    const jk = student.gender === 'L' ? 'Laki-laki' : student.gender === 'P' ? 'Perempuan' : '-';
+    const kelasNisn = `${student.class || '-'} / ${student.nisn || '-'}`;
     autoTable(doc, {
         startY: y,
         body: [
-            ['Nama Siswa', `: ${student.name}`, 'Kelas', `: ${student.class || '-'}`],
-            ['NISN', `: ${student.nisn || '-'}`, 'Jenis Kelamin', `: ${student.gender === 'L' ? 'Laki-laki' : student.gender === 'P' ? 'Perempuan' : '-'}`],
-            ['Wali Kelas', `: ${student.homeroomTeacher || '-'}`, 'Guru Wali', `: ${student.guardianTeacher || '-'}`],
-            ['Thn Ajaran', `: ${settings.academicYear || '-'} / ${settings.semester || '-'}`, '', ''],
+            ['Nama Siswa', `: ${student.name || '-'}`, 'Wali Kelas', `: ${student.homeroomTeacher || '-'}`],
+            ['Kelas / NISN', `: ${kelasNisn}`, 'Guru Wali', `: ${student.guardianTeacher || '-'}`],
+            ['Jenis Kelamin', `: ${jk}`, 'Orang Tua/Wali', `: ${student.parent || student.parentName || '-'}`],
+            ['Agama', `: ${student.religion || '-'}`, '', ''],
         ],
         theme: 'plain',
-        styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.2 },
-        columnStyles: { 0: { cellWidth: w(26), fontStyle: 'bold' }, 1: { cellWidth: w(62) }, 2: { cellWidth: w(28), fontStyle: 'bold' }, 3: { cellWidth: w(62) } },
-        margin: { left: margin, right: margin },
+        styles: { font, fontSize: 9, cellPadding: 1.2 },
+        columnStyles: { 0: { cellWidth: w(30), fontStyle: 'bold' }, 1: { cellWidth: w(61) }, 2: { cellWidth: w(30), fontStyle: 'bold' }, 3: { cellWidth: w(61) } },
+        margin: { left: ML, right: MR },
     });
     y = doc.lastAutoTable.finalY + 6;
 
-    // ---------- RINGKASAN ----------
+    // RINGKASAN
     sectionTitle('RINGKASAN', y); y += 2;
     if (isPasal) {
         const st = hitungStatusPasal(logs, tataTertib?.pasal || [], tataTertib?.spRules || []);
@@ -131,7 +98,7 @@ export const buildBukuSiswaPdf = ({
         }
     }
 
-    // ---------- A. PELANGGARAN ----------
+    // A. PELANGGARAN
     y = ensureSpace(y, 30);
     sectionTitle('A. CATATAN PELANGGARAN', y); y += 2;
     autoTable(doc, {
@@ -146,7 +113,7 @@ export const buildBukuSiswaPdf = ({
     });
     y = doc.lastAutoTable.finalY + 6;
 
-    // ---------- B. PRESTASI ----------
+    // B. PRESTASI
     y = ensureSpace(y, 30);
     sectionTitle('B. CATATAN PRESTASI', y); y += 2;
     autoTable(doc, {
@@ -161,12 +128,12 @@ export const buildBukuSiswaPdf = ({
     });
     y = doc.lastAutoTable.finalY + 6;
 
-    // ---------- C. KONSELING ----------
+    // C. KONSELING
     if (showCounselingHistory && counselingHistory.length) {
         y = ensureSpace(y, 30);
         sectionTitle('C. RIWAYAT LAYANAN KONSELING', y); y += 2;
         if (counselingPrivacy === 'mask') {
-            doc.setFont('helvetica', 'italic'); doc.setFontSize(8);
+            doc.setFont(font, 'italic'); doc.setFontSize(8);
             doc.text('*Topik yang bersifat privasi disamarkan.', margin, y + 3);
             y += 5;
         }
@@ -184,42 +151,8 @@ export const buildBukuSiswaPdf = ({
         y = doc.lastAutoTable.finalY + 6;
     }
 
-    // ---------- TANDA TANGAN (sesuai pilihan, berderet tiga per baris) ----------
-    const pejabat = pejabatDari(settings, student, homeroomNip);
-    const dipilih = SIGNER_ORDER.filter((key) => signOptions[key]);
-    if (dipilih.length) {
-        const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-        const kolom = Math.min(3, dipilih.length);
-        const lebarKolom = usable / kolom;
-        const BLOK_H = 44;
-
-        for (let i = 0; i < dipilih.length; i += kolom) {
-            y = ensureSpace(y, BLOK_H);
-            dipilih.slice(i, i + kolom).forEach((key, idx) => {
-                const cx = margin + lebarKolom * (idx + 0.5);
-                doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-                if (key === 'parent') {
-                    doc.text('Mengetahui,', cx, y, { align: 'center' });
-                    doc.text('Orang Tua / Wali', cx, y + 5, { align: 'center' });
-                    const nama = `( ${student.parent || student.parentName || '....................................'} )`;
-                    doc.setFont('helvetica', 'bold'); doc.text(nama, cx, y + 30, { align: 'center' });
-                    return;
-                }
-                const p = pejabat[key];
-                doc.text(`${settings.city || 'Tempat'}, ${dateStr}`, cx, y, { align: 'center' });
-                doc.text(p.jabatan, cx, y + 5, { align: 'center' });
-                const nama = p.nama || '(................)';
-                doc.setFont('helvetica', 'bold'); doc.text(nama, cx, y + 30, { align: 'center' });
-                const lebarNama = doc.getTextWidth(nama);
-                if (p.nama) { doc.setLineWidth(0.3); doc.line(cx - lebarNama / 2 - 2, y + 31, cx + lebarNama / 2 + 2, y + 31); }
-                doc.setFont('helvetica', 'normal');
-                if (p.nip) doc.text(`NIP. ${p.nip}`, cx, y + 36, { align: 'center' });
-            });
-            y += BLOK_H;
-        }
-    }
-
-    return doc;
+    ctx.y = y;
+    return tutupDokumen(ctx, { dipilih: cetak.ttd });
 };
 
 export default buildBukuSiswaPdf;

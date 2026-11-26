@@ -5,7 +5,11 @@ import { buatPdfRekapKelas, buatPdfRekapIndividu } from './cetakPresensi';
 
 const persenHadir = (r) => (r.totalSesi ? Math.round((r.hitungHadir / r.totalSesi) * 100) : null);
 import PengaturanCetakModal from './PengaturanCetakModal';
+import PeriodeSelect from '../../../common/components/PeriodeSelect';
+import { kunciPeriode, periodeDariKunci, rentangPeriode } from '../../../common/utils/periode';
 
+const FILTER_LABEL = 'block text-[11px] font-bold text-slate-500 uppercase tracking-wide mb-1.5';
+const FILTER_FIELD = 'w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-teal-700 focus:bg-white';
 const ROWS_OPTIONS = [10, 25, 50];
 const LABEL_MASUK = { hadir: 'Hadir', terlambat: 'Terlambat', sakit: 'Sakit', izin: 'Izin', dispensasi: 'Dispensasi', alpa: 'Alpa' };
 const LABEL_PULANG = { hadir: 'Hadir', bolos: 'Bolos', sakit: 'Sakit', izin: 'Izin', alpa: 'Alpa' };
@@ -50,6 +54,8 @@ export default function RekapBulananPanel({
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
   const [terbuka, setTerbuka] = useState(null);
+  const [periodeKey, setPeriodeKey] = useState('');
+  const kumpulanPeriode = useMemo(() => rows.flatMap(r => (r.harian || []).map(h => ({ date: h.tanggal }))), [rows]);
   const [modal, setModal] = useState(null); // { mode: 'kelas' } | { mode: 'individu', siswa }
 
   const rentangSalah = dari > sampai;
@@ -146,52 +152,57 @@ export default function RekapBulananPanel({
         ))}
       </div>
 
-      {/* FILTER */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4 grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3">
-        {tampilan === 'kelas' ? (
-          <div>
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Kelas</label>
-            <select
-              value={kelasFilter}
-              onChange={(e) => setKelasFilter(e.target.value)}
-              className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-base sm:text-sm outline-none focus:border-teal-700"
-            >
-              <option value="ALL">Semua Kelas</option>
-              {kelasList.map((k) => <option key={k} value={k}>Kelas {k}</option>)}
-            </select>
-          </div>
-        ) : (
-          <div className="col-span-2 md:col-span-2 min-w-0">
-            <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Cari siswa</label>
-            <div className="relative">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={cari}
-                onChange={(e) => setCari(e.target.value)}
-                placeholder="Ketik nama, kelas, atau NISN (min. 2 huruf)"
-                className="w-full pl-9 p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-base sm:text-sm outline-none focus:border-teal-700"
-              />
+      {/* FILTER (desktop: 12 kolom sejajar; mobile: 2 kolom rapi) */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-4">
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-x-3 gap-y-3 md:gap-x-4 items-end">
+          {tampilan === 'individu' && (
+            <div className="col-span-2 md:col-span-12">
+              <p className={FILTER_LABEL}>Cari siswa</p>
+              <div className="relative">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input
+                  type="search"
+                  value={cari}
+                  onChange={(e) => setCari(e.target.value)}
+                  placeholder="Ketik nama, kelas, atau NISN (min. 2 huruf)"
+                  className={`${FILTER_FIELD} pl-9`}
+                />
+              </div>
             </div>
+          )}
+
+          <div className="col-span-2 md:col-span-3">
+            <p className={FILTER_LABEL}>Periode</p>
+            <PeriodeSelect
+              value={periodeKey}
+              className="w-full"
+              kumpulan={kumpulanPeriode}
+              onChange={(p) => {
+                setPeriodeKey(kunciPeriode(p));
+                const r = rentangPeriode(p);
+                if (r) { setDari(r.dari); setSampai(r.sampai); }
+              }}
+            />
           </div>
-        )}
-        <div>
-          <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Dari</label>
-          <input
-            type="date"
-            value={dari}
-            onChange={(e) => setDari(e.target.value)}
-            className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-base sm:text-sm outline-none focus:border-teal-700"
-          />
-        </div>
-        <div>
-          <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">Sampai</label>
-          <input
-            type="date"
-            value={sampai}
-            onChange={(e) => setSampai(e.target.value)}
-            className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-base sm:text-sm outline-none focus:border-teal-700"
-          />
+
+          {tampilan === 'kelas' && (
+            <div className="col-span-2 md:col-span-3">
+              <p className={FILTER_LABEL}>Kelas</p>
+              <select value={kelasFilter} onChange={(e) => setKelasFilter(e.target.value)} className={FILTER_FIELD}>
+                <option value="ALL">Semua Kelas</option>
+                {kelasList.map((k) => <option key={k} value={k}>Kelas {k}</option>)}
+              </select>
+            </div>
+          )}
+
+          <div className={tampilan === 'kelas' ? 'col-span-1 md:col-span-3' : 'col-span-1 md:col-span-4'}>
+            <p className={FILTER_LABEL}>Dari</p>
+            <input type="date" value={dari} onChange={(e) => setDari(e.target.value)} className={FILTER_FIELD} />
+          </div>
+          <div className={tampilan === 'kelas' ? 'col-span-1 md:col-span-3' : 'col-span-1 md:col-span-4'}>
+            <p className={FILTER_LABEL}>Sampai</p>
+            <input type="date" value={sampai} onChange={(e) => setSampai(e.target.value)} className={FILTER_FIELD} />
+          </div>
         </div>
       </div>
 

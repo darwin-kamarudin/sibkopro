@@ -10,14 +10,17 @@ import { KATEGORI_LABEL, hitungStatusPasal } from '../../../common/utils/tataTer
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatIndoDate } from '../../../common/utils/helpers';
+import { mulaiDokumen, tutupDokumen } from '../../../common/pdf/pdfDokumen';
+import PrintSettingsModal from '../../../common/components/PrintSettingsModal';
 
-const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanctionRules, onUpdateStudent, sanctionMode = 'poin', tataTertib, reportKind = 'all', autoPreview = false }) => {
+const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanctionRules, onUpdateStudent, sanctionMode = 'poin', tataTertib, reportKind = 'all', autoPreview = false, onSimpanPengaturanCetak }) => {
     const [previewUrl, setPreviewUrl] = useState(null);
     
     // --- OPSI CETAK DINAMIS ---
     const [showLetterhead, setShowLetterhead] = useState(true);
     const [orientation, setOrientation] = useState('portrait'); // 'portrait' | 'landscape'
     const [paperSize, setPaperSize] = useState('a4'); // 'a4' | 'f4'
+    const [cetakOpen, setCetakOpen] = useState(false);
     
     const [signOptions, setSignOptions] = useState({
         homeroom: true,       
@@ -50,10 +53,10 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
     const handlePreviewRef = useRef(null);
     const autoPreviewSudah = useRef(false);
     useEffect(() => {
-        if (!isOpen) { autoPreviewSudah.current = false; return; }
-        if (autoPreview && student && !autoPreviewSudah.current && handlePreviewRef.current) {
+        if (!isOpen) { autoPreviewSudah.current = false; setCetakOpen(false); return; }
+        if (autoPreview && student && !autoPreviewSudah.current) {
             autoPreviewSudah.current = true;
-            handlePreviewRef.current();
+            setCetakOpen(true);
         }
     }, [isOpen, student, autoPreview]);
 
@@ -111,59 +114,31 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
         .find(rule => student.netScore >= rule.min && student.netScore <= rule.max);
 
     // --- FUNGSI GENERATE PDF ---
-    const createPDFDoc = () => {
-        // 1. Setup Kertas Dinamis
-        const format = paperSize === 'f4' ? [215, 330] : 'a4';
-        const doc = new jsPDF({
-            orientation: orientation,
-            unit: 'mm',
-            format: format
+    const createPDFDoc = (opts = {}) => {
+        const ctx = mulaiDokumen({
+            jenisDokumen: reportKind === 'prestasi' ? 'prestasi' : 'sanksi',
+            settings, student, guruNama: '',
+            opsi: {
+                paper: opts.paper || paperSize,
+                orientation: opts.orientation || orientation,
+                kop: opts.kop !== undefined ? opts.kop : showLetterhead,
+                ttd: opts.ttd,
+                titimangsaAktif: opts.titimangsaAktif,
+                siswaTtdAktif: opts.siswaTtdAktif,
+            },
         });
-        
-        doc.setFont('helvetica', 'normal');
+        const doc = ctx.doc;
+        const font = ctx.font;
+        doc.setFont(font, 'normal');
         doc.setFontSize(11);
-
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
         const centerX = pageWidth / 2;
         
-        // 2. KOP SEKOLAH
-        let currentY = 20; 
-        if (showLetterhead) {
-            currentY = 12;
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(12);
-            doc.text((settings?.government || 'PEMERINTAH PROVINSI ...').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 6;
-            doc.text((settings?.department || 'DINAS PENDIDIKAN').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 7;
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-            doc.text((settings?.name || 'NAMA SEKOLAH ANDA').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 6;
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-            doc.text(settings?.address || 'Alamat Sekolah...', centerX, currentY, { align: 'center' });
-            if (settings?.address2) {
-                currentY += 5;
-                doc.setFont('helvetica', 'italic');
-                doc.text(settings.address2, centerX, currentY, { align: 'center' });
-            }
-
-            // Logo Dinamis (Ikut Orientasi)
-            const logoSize = 24; 
-            const logoY = 12;
-            const logoMargin = orientation === 'landscape' ? 20 : 12;
-
-            if (settings?.logo) { try { doc.addImage(settings.logo, 'PNG', logoMargin, logoY, logoSize, logoSize); } catch (e) {} }
-            if (settings?.logo2) { try { doc.addImage(settings.logo2, 'PNG', pageWidth - logoMargin - logoSize, logoY, logoSize, logoSize); } catch (e) {} }
-
-            currentY += 6;
-            doc.setLineWidth(0.5); doc.line(10, currentY, pageWidth - 10, currentY); doc.setLineWidth(0.1); 
-            currentY += 10;
-        } else {
-            currentY = 25; 
-        }
+        let currentY = ctx.y;
 
         // 3. JUDUL DOKUMEN
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(font, 'bold');
         doc.setFontSize(12); 
         doc.text(reportTitle, centerX, currentY, { align: 'center' });
         doc.line(centerX - (doc.getTextWidth(reportTitle)/2), currentY + 1, centerX + (doc.getTextWidth(reportTitle)/2), currentY + 1);
@@ -194,15 +169,15 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                 [`Semester/T.A`, `: ${settings?.semester || 'Ganjil'} / ${settings?.academicYear || ''}`, `Guru Wali`, `: ${student.guardianTeacher || '-'}`],
             ],
             theme: 'plain',
-            styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.5 },
+            styles: { font: font, fontSize: 9, cellPadding: 1.5 },
             columnStyles: infoColStyles,
             margin: { left: margin, right: margin }
         });
 
         if (reportKind === 'prestasi') {
-            const headStyle = { fillColor: [240, 253, 244], textColor: [21, 128, 61], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], font: 'helvetica', cellPadding: 2 };
+            const headStyle = { fillColor: [240, 253, 244], textColor: [21, 128, 61], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], font: font, cellPadding: 2 };
             currentY = doc.lastAutoTable.finalY + 6;
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+            doc.setFont(font, 'bold'); doc.setFontSize(10);
             doc.text('A. REKAP PRESTASI', 14, currentY - 0);
             const achievementRows = pdfRows;
             if (sanctionMode === 'pasal') {
@@ -212,10 +187,10 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                 autoTable(doc, {
                     startY: currentY + 2, head: [['Bidang', 'Jumlah']],
                     body: bidangBody.length ? bidangBody : [['-', 0]],
-                    theme: 'grid', headStyles: headStyle, styles: { font: 'helvetica', fontSize: 9, halign: 'center', lineWidth: 0.1, lineColor: [0, 0, 0] },
+                    theme: 'grid', headStyles: headStyle, styles: { font: font, fontSize: 9, halign: 'center', lineWidth: 0.1, lineColor: [0, 0, 0] },
                     columnStyles: { 0: { halign: 'left' } }, margin: { left: 14, right: 14 }
                 });
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(8);
+                doc.setFont(font, 'bold'); doc.setFontSize(8);
                 doc.text(`Total prestasi: ${achievementRows.length}`, 14, doc.lastAutoTable.finalY + 3);
                 currentY = doc.lastAutoTable.finalY + 10;
             } else {
@@ -223,12 +198,12 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                 autoTable(doc, {
                     startY: currentY + 2, head: [['Total Poin Prestasi', 'Jumlah Catatan']],
                     body: [[totalPoin, achievementRows.length]],
-                    theme: 'grid', headStyles: headStyle, styles: { font: 'helvetica', fontSize: 10, halign: 'center', fontStyle: 'bold', lineWidth: 0.1, lineColor: [0, 0, 0] },
+                    theme: 'grid', headStyles: headStyle, styles: { font: font, fontSize: 10, halign: 'center', fontStyle: 'bold', lineWidth: 0.1, lineColor: [0, 0, 0] },
                     margin: { left: 14, right: 14 }
                 });
                 currentY = doc.lastAutoTable.finalY + 10;
             }
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+            doc.setFont(font, 'bold'); doc.setFontSize(10);
             doc.text('B. KRONOLOGI PRESTASI', 14, currentY - 2);
             autoTable(doc, {
                 startY: currentY,
@@ -237,15 +212,15 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                     ? achievementRows.map((r, i) => [i + 1, formatIndoDate(r.date), r.description || '-', sanctionMode === 'pasal' ? (r.bidang || '-') : (r.value ?? '-')])
                     : [['-', '-', 'Belum ada catatan prestasi.', '-']],
                 theme: 'grid', headStyles: headStyle,
-                styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.5, valign: 'top', lineWidth: 0.1, lineColor: [0, 0, 0] },
+                styles: { font: font, fontSize: 9, cellPadding: 1.5, valign: 'top', lineWidth: 0.1, lineColor: [0, 0, 0] },
                 columnStyles: { 0: { cellWidth: 12, halign: 'center' }, 1: { cellWidth: 30, halign: 'center' }, 3: { cellWidth: 35, halign: 'center' } },
                 margin: { left: 14, right: 14 }
             });
         } else if (sanctionMode === 'pasal') {
             const st = hitungStatusPasal(displayLogs, tataTertib?.pasal || [], tataTertib?.spRules || []);
             const prestasiCount = displayLogs.filter(l => l.type === 'achievement').length;
-            const headStyle = { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], font: 'helvetica', cellPadding: 2 };
-            const bodyStyle = { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], fontStyle: 'bold', cellPadding: 2 };
+            const headStyle = { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], font: font, cellPadding: 2 };
+            const bodyStyle = { font: font, fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0, 0, 0], fontStyle: 'bold', cellPadding: 2 };
 
             // A. RINGKASAN KATEGORI
             currentY = doc.lastAutoTable.finalY + 5;
@@ -264,7 +239,7 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
 
             // B. STATUS SANKSI BERBASIS PASAL
             if (st.totalPelanggaran > 0) {
-                doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+                doc.setFont(font, 'bold'); doc.setFontSize(10);
                 doc.text('A. STATUS SANKSI', margin, currentY - 3);
                 autoTable(doc, {
                     startY: currentY,
@@ -285,8 +260,8 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
             }
 
             // C. TRACK RECORD (KRONOLOGI)
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
-            doc.text('C. RIWAYAT PELANGGARAN', margin, currentY - 3);
+            doc.setFont(font, 'bold'); doc.setFontSize(10);
+            doc.text('RIWAYAT PELANGGARAN', margin, currentY - 3);
             autoTable(doc, {
                 startY: currentY,
                 head: [['No', 'Tanggal', 'Uraian', 'Kategori / Bidang', 'Jenis']],
@@ -299,7 +274,7 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                 ]),
                 theme: 'grid',
                 headStyles: headStyle,
-                styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.5, valign: 'top', lineWidth: 0.1, lineColor: [0, 0, 0] },
+                styles: { font: font, fontSize: 9, cellPadding: 1.5, valign: 'top', lineWidth: 0.1, lineColor: [0, 0, 0] },
                 columnStyles: { 0: { cellWidth: 12, halign: 'center' }, 1: { cellWidth: 30, halign: 'center' }, 3: { cellWidth: 35, halign: 'center' }, 4: { cellWidth: 28, halign: 'center' } },
                 margin: { left: margin, right: margin }
             });
@@ -311,8 +286,8 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                 head: [['Poin Pelanggaran', 'Poin Prestasi', 'Akumulasi Poin Akhir']],
                 body: [[student.violationTotal, student.achievementTotal, student.netScore]],
                 theme: 'grid',
-                headStyles: { fillColor: [240, 240, 240], textColor: [0,0,0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: 'helvetica', cellPadding: 2 },
-                bodyStyles: { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], fontStyle: 'bold', cellPadding: 2 },
+                headStyles: { fillColor: [240, 240, 240], textColor: [0,0,0], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: font, cellPadding: 2 },
+                bodyStyles: { font: font, fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], fontStyle: 'bold', cellPadding: 2 },
                 didParseCell: function(data) {
                     if (data.section === 'body') {
                         if (data.column.index === 0) data.cell.styles.textColor = [220, 38, 38];
@@ -326,7 +301,7 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
             // 6. STATUS SANKSI (JIKA ADA)
             if (activeSanction && student.netScore > 0) {
                 currentY = doc.lastAutoTable.finalY + 10;
-                doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+                doc.setFontSize(10); doc.setFont(font, 'bold');
                 doc.text("A. STATUS SANKSI SAAT INI", margin, currentY - 3);
                 
                 const sanctionColStyles = orientation === 'landscape' 
@@ -338,8 +313,8 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                     head: [['Range Poin', 'Tindak Lanjut', 'Sanksi']],
                     body: [[`${activeSanction.min} - ${activeSanction.max}`, activeSanction.action || '-', activeSanction.penalty || '-']],
                     theme: 'grid',
-                    headStyles: { fillColor: [254, 242, 242], textColor: [185, 28, 28], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: 'helvetica', cellPadding: 2 },
-                    bodyStyles: { font: 'helvetica', fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], cellPadding: 2 },
+                    headStyles: { fillColor: [254, 242, 242], textColor: [185, 28, 28], fontStyle: 'bold', halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], font: font, cellPadding: 2 },
+                    bodyStyles: { font: font, fontSize: 10, halign: 'center', valign: 'middle', lineWidth: 0.1, lineColor: [0,0,0], cellPadding: 2 },
                     columnStyles: sanctionColStyles,
                     margin: { left: margin, right: margin }
                 });
@@ -347,7 +322,7 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
 
             // 7. KRONOLOGI TABEL UTAMA
             currentY = doc.lastAutoTable.finalY + 10;
-            doc.setFontSize(10); doc.setFont('helvetica', 'bold');
+            doc.setFontSize(10); doc.setFont(font, 'bold');
             doc.text("B. KRONOLOGI PERUBAHAN POIN", margin, currentY - 3);
             
             const tableRows = pdfRows.map((log, index) => {
@@ -385,14 +360,14 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                     fontStyle: 'bold', 
                     halign: 'center', 
                     valign: 'middle', 
-                    font: 'helvetica', 
+                    font: font, 
                     fontSize: 9, 
                     lineWidth: 0.1, 
                     lineColor: [0,0,0],
                     cellPadding: 2 
                 },
                 styles: { 
-                    font: 'helvetica', 
+                    font: font, 
                     fontSize: 9, 
                     cellPadding: 1.5,
                     valign: 'top', 
@@ -409,96 +384,8 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
         }
 
         // 8. TANDA TANGAN DINAMIS
-        let finalY = doc.lastAutoTable.finalY + 15;
-        if (finalY > pageHeight - 60) { doc.addPage(); finalY = 20; }
-
-        const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-        const city = settings?.city || 'Tempat';
-        doc.setFontSize(11); doc.setFont('helvetica', 'normal');
-
-        const leftX = 50; 
-        const rightX = pageWidth - 50; 
-        const centerXCoord = pageWidth / 2;
-
-        const renderSigBlock = (title, name, nip, xPos, isRightSide) => {
-            if (isRightSide) doc.text(`${city}, ${dateStr}`, xPos, finalY, { align: 'center' });
-            doc.text(title, xPos, finalY + 5, { align: 'center' });
-            doc.setFont('helvetica', 'bold');
-            doc.text(name, xPos, finalY + 30, { align: 'center' });
-            const nameWidth = doc.getTextWidth(name);
-            doc.setLineWidth(0.3); doc.line(xPos - (nameWidth/2) - 2, finalY + 31, xPos + (nameWidth/2) + 2, finalY + 31);
-            doc.setFont('helvetica', 'normal');
-            if(nip && nip !== '-') doc.text(`NIP. ${nip}`, xPos, finalY + 36, { align: 'center' });
-        };
-
-        const p_homeroom = { title: 'Wali Kelas', name: student.homeroomTeacher || '(................)', nip: homeroomNip || '-' };
-        const p_counselor = { title: 'Guru BK / Konselor', name: settings?.counselor || '(................)', nip: settings?.nipCounselor };
-        const p_vice = { title: 'Waka Kesiswaan', name: settings?.viceStudent || '(................)', nip: settings?.nipViceStudent };
-        const p_head = { title: 'Kepala Sekolah', name: settings?.headmaster || '(................)', nip: settings?.nipHeadmaster };
-
-        let row1_Left = null, row1_Right = null;
-        let row2_Left = null, row2_Right = null, row2_Center = null;
-
-        const hasHR = signOptions.homeroom;
-        const hasBK = signOptions.counselor;
-        const hasWK = signOptions.vicePrincipal;
-        const hasKS = signOptions.principal;
-
-        if (hasHR && hasBK && hasWK && hasKS) {
-            row1_Left = p_homeroom;
-            row1_Right = p_counselor;
-            row2_Left = p_vice;
-            row2_Right = p_head;
-        }
-        else if (hasHR && hasBK && (hasKS || hasWK)) {
-            row1_Left = p_homeroom;
-            row1_Right = p_counselor;
-            row2_Center = hasKS ? p_head : p_vice;
-        }
-        else if (hasHR && hasBK) {
-            row1_Left = p_homeroom;
-            row1_Right = p_counselor;
-        }
-        else if (hasBK && !hasHR && (hasKS || hasWK)) {
-            row1_Left = hasKS ? p_head : p_vice;
-            row1_Right = p_counselor;
-        }
-        else if (hasBK && !hasHR && !hasWK && !hasKS) {
-            row1_Right = p_counselor;
-        }
-        else {
-            if (hasHR && !hasBK && !hasWK && !hasKS) row1_Right = p_homeroom;
-            else if (hasHR && (hasKS || hasWK)) {
-                row1_Left = p_homeroom;
-                row1_Right = hasKS ? p_head : p_vice;
-            }
-        }
-
-        const isApprover = (obj) => obj === p_head || obj === p_vice;
-
-        if (row1_Left) {
-            if (isApprover(row1_Left)) {
-                doc.text("Mengetahui,", leftX, finalY, { align: 'center' });
-            }
-            renderSigBlock(row1_Left.title, row1_Left.name, row1_Left.nip, leftX, false);
-        }
-        if (row1_Right) {
-            renderSigBlock(row1_Right.title, row1_Right.name, row1_Right.nip, rightX, true);
-        }
-
-        if (row2_Left || row2_Right || row2_Center) {
-            finalY += 45;
-            doc.text("Mengetahui,", centerXCoord, finalY - 5, { align: 'center' });
-
-            if (row2_Center) {
-                renderSigBlock(row2_Center.title, row2_Center.name, row2_Center.nip, centerXCoord, false);
-            } else {
-                if (row2_Left) renderSigBlock(row2_Left.title, row2_Left.name, row2_Left.nip, leftX, false);
-                if (row2_Right) renderSigBlock(row2_Right.title, row2_Right.name, row2_Right.nip, rightX, false);
-            }
-        }
-
-        return doc;
+        ctx.y = doc.lastAutoTable.finalY + 15;
+        return tutupDokumen(ctx, { dipilih: opts.ttd || [] });
     };
 
     const handlePreview = () => { try { const doc = createPDFDoc(); setPreviewUrl(URL.createObjectURL(doc.output('blob'))); } catch (error) { alert(`Gagal preview: ${error.message}`); } };
@@ -506,6 +393,28 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
     const handleDownload = () => {
         if (!ensureSignerNips(settings, signOptions)) return; try { const doc = createPDFDoc(); doc.save(`Kronologi_Poin_${student.name.replace(/\s+/g, '_')}.pdf`); } catch (error) { alert(`Gagal download: ${error.message}`); } };
     const toggleSign = (key) => setSignOptions(prev => ({ ...prev, [key]: !prev[key] }));
+
+    // Mode cetak: hanya modal cetak global yang tampil (riwayat disembunyikan)
+    if (cetakOpen) {
+        return (
+            <PrintSettingsModal
+                isOpen={cetakOpen}
+                onClose={() => { setCetakOpen(false); onClose?.(); }}
+                judul={reportKind === 'prestasi' ? 'Cetak Laporan Riwayat Prestasi' : 'Cetak Laporan Riwayat Pelanggaran dan Sanksi'}
+                sub={`${student.name} • Kelas ${student.class || '-'} • NISN ${student.nisn || '-'}`}
+                jenisDokumen={reportKind === 'prestasi' ? 'prestasi' : 'sanksi'}
+                settings={settings}
+                onSimpanDefault={onSimpanPengaturanCetak ? (opts) => onSimpanPengaturanCetak(reportKind === 'prestasi' ? 'prestasi' : 'sanksi', opts) : undefined}
+                guard={(opts) => ensureSignerNips(settings, { principal: opts.ttd.includes('kepsek'), vicePrincipal: opts.ttd.includes('waka'), counselor: opts.ttd.includes('bk') })}
+                onCetak={(opts) => {
+                    const doc = createPDFDoc(opts);
+                    window.open(doc.output('bloburl'), '_blank');
+                    setCetakOpen(false);
+                    onClose?.();
+                }}
+            />
+        );
+    }
 
     return createPortal(
         <div className="fixed inset-0 z-[9999] bg-white animate-in slide-in-from-bottom-5 duration-300 flex flex-col m-0">
@@ -518,55 +427,6 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                     </h3>
                     <p className="text-sm text-slate-500 mt-1"><span className="font-bold text-slate-700">{student.name}</span> • {student.class} • Saldo: <span className="font-bold text-blue-600">{student.netScore}</span></p>
                 </div>
-
-                {!previewUrl && (
-                    <div className="flex flex-col gap-2">
-                        {/* INPUT NIP WALI KELAS */}
-                        {signOptions.homeroom && (
-                            <div className="flex items-center gap-2 bg-yellow-50 px-3 py-1.5 rounded border border-yellow-200">
-                                <span className="text-xs font-bold text-yellow-700">NIP Wali:</span>
-                                <input 
-                                    type="text" 
-                                    value={homeroomNip} 
-                                    onChange={(e) => setHomeroomNip(e.target.value)}
-                                    placeholder="Masukkan NIP..."
-                                    className="text-xs border border-yellow-300 rounded px-2 py-1 w-32 focus:outline-none focus:ring-1 focus:ring-yellow-500"
-                                />
-                                <button onClick={handleSaveNip} className="p-1 bg-yellow-600 text-white rounded hover:bg-yellow-700" title="Simpan NIP"><Save size={12}/></button>
-                            </div>
-                        )}
-
-                        <div className="flex flex-wrap gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200 items-center">
-                            
-                            {/* PAPER SIZE TOGGLE */}
-                            <div className="flex bg-white rounded border border-slate-200 p-1 gap-1">
-                                <button onClick={() => setPaperSize('a4')} className={`px-2 py-1 text-xs font-bold rounded ${paperSize === 'a4' ? 'bg-blue-100 text-blue-700' : 'text-slate-400 hover:bg-slate-100'}`} title="Kertas A4">A4</button>
-                                <button onClick={() => setPaperSize('f4')} className={`px-2 py-1 text-xs font-bold rounded ${paperSize === 'f4' ? 'bg-blue-100 text-blue-700' : 'text-slate-400 hover:bg-slate-100'}`} title="Kertas F4">F4</button>
-                            </div>
-
-                            <div className="w-px h-6 bg-slate-300 mx-1"></div>
-
-                            {/* ORIENTATION TOGGLE */}
-                            <div className="flex bg-white rounded border border-slate-200 p-1 gap-1">
-                                <button onClick={() => setOrientation('portrait')} className={`p-1 rounded flex items-center gap-1 ${orientation === 'portrait' ? 'bg-blue-100 text-blue-700' : 'text-slate-400 hover:bg-slate-100'}`} title="Portrait"><RectangleVertical size={14}/></button>
-                                <button onClick={() => setOrientation('landscape')} className={`p-1 rounded flex items-center gap-1 ${orientation === 'landscape' ? 'bg-blue-100 text-blue-700' : 'text-slate-400 hover:bg-slate-100'}`} title="Landscape"><RectangleHorizontal size={14}/></button>
-                            </div>
-
-                            <div className="w-px h-6 bg-slate-300 mx-1"></div>
-
-                            <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-700 select-none bg-white px-2 py-1 rounded border border-slate-200 shadow-sm hover:border-blue-400 transition-colors">
-                                <input type="checkbox" checked={showLetterhead} onChange={() => setShowLetterhead(!showLetterhead)} className="rounded text-blue-600 focus:ring-blue-500"/> <FileImage size={14}/> Kop
-                            </label>
-                            
-                            <div className="w-px h-6 bg-slate-300 mx-1"></div>
-                            
-                            <label className="flex items-center gap-1 cursor-pointer text-xs font-medium text-slate-700 select-none hover:bg-slate-200 px-2 py-1 rounded transition-colors"><input type="checkbox" checked={signOptions.homeroom} onChange={() => toggleSign('homeroom')} className="rounded text-blue-600 focus:ring-blue-500"/> Wali Kelas</label>
-                            <label className="flex items-center gap-1 cursor-pointer text-xs font-medium text-slate-700 select-none hover:bg-slate-200 px-2 py-1 rounded transition-colors"><input type="checkbox" checked={signOptions.counselor} onChange={() => toggleSign('counselor')} className="rounded text-blue-600 focus:ring-blue-500"/> Guru BK</label>
-                            <label className="flex items-center gap-1 cursor-pointer text-xs font-medium text-slate-700 select-none hover:bg-slate-200 px-2 py-1 rounded transition-colors"><input type="checkbox" checked={signOptions.vicePrincipal} onChange={() => toggleSign('vicePrincipal')} className="rounded text-blue-600 focus:ring-blue-500"/> Waka</label>
-                            <label className="flex items-center gap-1 cursor-pointer text-xs font-medium text-slate-700 select-none hover:bg-slate-200 px-2 py-1 rounded transition-colors"><input type="checkbox" checked={signOptions.principal} onChange={() => toggleSign('principal')} className="rounded text-blue-600 focus:ring-blue-500"/> Kepsek</label>
-                        </div>
-                    </div>
-                )}
                 
                 <div className="flex items-center gap-3">
                     {previewUrl ? (
@@ -575,7 +435,7 @@ const PointHistoryModal = ({ isOpen, onClose, student, pointLogs, settings, sanc
                             <button onClick={handleDownload} className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors shadow-md hover:shadow-lg active:scale-95"><Download size={18}/> Download File</button>
                         </>
                     ) : (
-                        <button onClick={handlePreview} className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"><Printer size={18}/> Cetak Laporan</button>
+                        <button onClick={() => setCetakOpen(true)} className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors"><Printer size={18}/> Cetak Laporan</button>
                     )}
                     <div className="h-8 w-px bg-slate-200 mx-2 hidden md:block"></div>
                     <button onClick={onClose} className="p-2 hover:bg-red-50 text-slate-400 hover:text-red-600 rounded-full transition-colors"><X size={28}/></button>

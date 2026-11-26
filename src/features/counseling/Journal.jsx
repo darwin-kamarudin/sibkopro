@@ -10,6 +10,7 @@ import { LAYANAN_TYPES, MASALAH_KATEGORI, SKKPD_LIST, TEKNIK_KONSELING } from '.
 import { useFormDraft } from '../../common/hooks/useFormDraft';
 import DraftStatusBar from '../../common/components/DraftStatusBar';
 import { buildRefSource, isValidCaseContext } from '../../common/utils/caseContext';
+import { periodeDari } from '../../common/utils/periode';
 
 const INITIAL_JOURNAL_FORM = () => ({
     date: new Date().toISOString().slice(0, 10),
@@ -188,8 +189,7 @@ const Journal = ({ students, journals, onAdd, onUpdate, onDelete, settings, init
 
         const payload = {
             ...form,
-            academicYear: settings?.academicYear || '2024/2025',
-            semester: settings?.semester || 'Ganjil',
+            ...periodeDari(form.date),
             studentIds: isClassical ? [] : selectedStudents.map(s => s.id),
             studentNames: isClassical ? [`Kelas ${selectedClass}`] : selectedStudents.map(s => s.name),
             studentName: isClassical ? `Kelas ${selectedClass}` : (selectedStudents.length === 1 ? selectedStudents[0].name : `${selectedStudents.length} Siswa`),

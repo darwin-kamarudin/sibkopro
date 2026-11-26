@@ -3,6 +3,8 @@ import { Search, Trophy, Filter, BookOpen, ChevronLeft, ChevronRight, CheckCircl
 import { formatIndoDate } from '../../common/utils/helpers';
 import { useModalCetakRoute } from '../../common/hooks/useModalCetakRoute';
 import PointHistoryModal from '../points/components/PointHistoryModal';
+import PeriodeSelect from '../../common/components/PeriodeSelect';
+import { periodeDariKunci, cocokPeriode, kunciPeriode } from '../../common/utils/periode';
 
 // ============================================================================
 // BUKU PRESTASI SISWA
@@ -11,10 +13,14 @@ import PointHistoryModal from '../points/components/PointHistoryModal';
 // ============================================================================
 const ITEMS_PER_PAGE = 10;
 
-const AchievementBook = ({ students = [], pointLogs = [], settings, sanctionMode = 'poin', sanctionRules = [], tataTertib }) => {
+const AchievementBook = ({ onSimpanPengaturanCetak, students = [], pointLogs = [], settings, sanctionMode = 'poin', sanctionRules = [], tataTertib }) => {
     const [search, setSearch] = useState('');
     const [classFilter, setClassFilter] = useState('');
+    const [periodeKey, setPeriodeKey] = useState('');
+    const periodeFilter = periodeDariKunci(periodeKey);
+    const pointLogsP = useMemo(() => (pointLogs || []).filter(l => cocokPeriode(l, periodeFilter)), [pointLogs, periodeFilter]);
     const [selected, setSelected] = useState(null);
+    const [autoPreview, setAutoPreview] = useState(false);
     const [currentPage, setCurrentPage] = useState(1);
 
     useModalCetakRoute(!!selected, () => setSelected(null));
@@ -27,7 +33,7 @@ const AchievementBook = ({ students = [], pointLogs = [], settings, sanctionMode
     // Rekap prestasi per siswa
     const rekap = useMemo(() => {
         const map = {};
-        (pointLogs || []).forEach(l => {
+        (pointLogsP || []).forEach(l => {
             if (l.type !== 'achievement') return;
             if (!map[l.studentId]) map[l.studentId] = { count: 0, last: null };
             map[l.studentId].count += 1;
@@ -35,7 +41,7 @@ const AchievementBook = ({ students = [], pointLogs = [], settings, sanctionMode
             if (!map[l.studentId].last || d > map[l.studentId].last) map[l.studentId].last = d;
         });
         return map;
-    }, [pointLogs]);
+    }, [pointLogsP]);
 
     const rows = useMemo(() => {
         const q = search.trim().toLowerCase();
@@ -87,6 +93,7 @@ const AchievementBook = ({ students = [], pointLogs = [], settings, sanctionMode
                     <Search size={16} className="absolute left-3 top-3 text-slate-400" />
                     <input className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-green-500" placeholder="Cari nama atau NISN..." value={search} onChange={e => setSearch(e.target.value)} />
                 </div>
+                <PeriodeSelect value={periodeKey} onChange={(p) => setPeriodeKey(kunciPeriode(p))} kumpulan={pointLogs} className="md:w-56" />
                 <div className="relative md:w-56">
                     <Filter size={16} className="absolute left-3 top-3 text-slate-400" />
                     <select className="w-full pl-9 pr-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-green-500" value={classFilter} onChange={e => setClassFilter(e.target.value)}>
@@ -111,7 +118,7 @@ const AchievementBook = ({ students = [], pointLogs = [], settings, sanctionMode
                             </div>
                             <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                                 <span>Terakhir: {r.lastDate ? formatIndoDate(r.lastDate) : '-'}</span>
-                                <button onClick={() => setSelected(r)} className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 active:scale-95">
+                                <button onClick={() => { setAutoPreview(true); setSelected(r); }} className="px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 active:scale-95">
                                     <BookOpen size={14} /> Buku Prestasi
                                 </button>
                             </div>
@@ -147,7 +154,7 @@ const AchievementBook = ({ students = [], pointLogs = [], settings, sanctionMode
                                         </td>
                                         <td className="p-4 align-top text-slate-500 text-sm">{r.lastDate ? formatIndoDate(r.lastDate) : '-'}</td>
                                         <td className="p-4 text-right align-top">
-                                            <button onClick={() => setSelected(r)} className="inline-flex items-center gap-2 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold shadow-sm active:scale-95">
+                                            <button onClick={() => { setAutoPreview(true); setSelected(r); }} className="inline-flex items-center gap-2 px-3 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-bold shadow-sm active:scale-95">
                                                 <BookOpen size={14} /> Buku Prestasi
                                             </button>
                                         </td>
@@ -170,11 +177,14 @@ const AchievementBook = ({ students = [], pointLogs = [], settings, sanctionMode
             </div>
 
             <PointHistoryModal
+                autoPreview={autoPreview}
+                onSimpanPengaturanCetak={onSimpanPengaturanCetak}
                 reportKind="prestasi"
                 isOpen={!!selected}
-                onClose={() => setSelected(null)}
+                onClose={() => { setAutoPreview(false); setSelected(null); }}
                 student={selected}
-                pointLogs={pointLogs}
+                pointLogs={pointLogsP}
+                periode={periodeFilter}
                 settings={settings}
                 sanctionMode={sanctionMode}
                 sanctionRules={sanctionRules}

@@ -4,6 +4,7 @@ import {
     Home, Users, BookOpen, Printer, Settings, UserCog, LogOut, 
     X, List, Trophy, Database, ChevronDown, ChevronRight, School,
     BookUser, Gavel, ClipboardList, Briefcase, Mail, Clock, Power } from 'lucide-react';
+import { APP_VERSION } from '../config/appInfo';
 
 const Layout = ({ children, userRole, userName, onLogout }) => {
     const [sidebarOpen, setSidebarOpen] = useState(true); 
@@ -48,11 +49,13 @@ const Layout = ({ children, userRole, userName, onLogout }) => {
             { id: 'dashboard', label: 'Dashboard', icon: Home, path: '/dashboard/ringkasan' },
             { id: 'journal', label: 'Catat Layanan', icon: BookOpen, path: '/layanan/catat' },
             
+            // CATAT REKAM JEJAK (menu tersendiri)
+            { id: 'catat', label: 'Catat Rekam Jejak', icon: Trophy, path: '/catat/pelanggaran' },
+
             // GRUP REKAM JEJAK SISWA
             { 
-                id: 'rekam_jejak', label: 'Rekam Jejak Siswa', icon: BookUser, 
+                id: 'rekam_jejak', label: 'Buku Siswa', icon: BookUser, 
                 children: [
-                    { id: 'points', label: 'Catat Rekam Jejak', icon: Trophy, path: '/rekam-jejak/catat-poin' }, 
                     { id: 'point_book', label: 'Buku Rekam Jejak', icon: BookUser, path: '/rekam-jejak/buku-siswa' },
                     { id: 'achievement_book', label: 'Buku Prestasi Siswa', icon: Trophy, path: '/rekam-jejak/buku-prestasi' },
                     { id: 'sanction_book', label: 'Buku Sanksi Siswa', icon: Gavel, path: '/rekam-jejak/buku-sanksi' },
@@ -70,7 +73,7 @@ const Layout = ({ children, userRole, userName, onLogout }) => {
             
             { id: 'reports', label: 'Cetak Laporan', icon: Printer, path: '/laporan' },
 
-                // GROUP MASTER DATA
+            // GROUP MASTER DATA
             { 
                 id: 'master_data', label: 'Master Data', icon: Database, 
                 children: [
@@ -97,11 +100,19 @@ const Layout = ({ children, userRole, userName, onLogout }) => {
     };
 
     // Menu induk tetap aktif untuk semua sub-URL bila section-nya punya sub-tab
-    const SECTION_AKTIF = ['/dashboard', '/presensi', '/pengaturan'];
+    const SECTION_AKTIF = ['/dashboard', '/presensi', '/pengaturan', '/catat'];
     const isActive = (path) => {
         if (!path) return false;
         const p = location.pathname;
         if (p === path) return true;
+        if (path === '/master/poin-sanksi') {
+            return (
+                p === '/master/pasal' ||
+                p.startsWith('/master/pasal/') ||
+                p === '/master/poin' ||
+                p.startsWith('/master/poin/')
+            );
+        }
         const seksi = '/' + path.split('/')[1];
         return SECTION_AKTIF.includes(seksi) && p.startsWith(seksi + '/');
     };
@@ -208,7 +219,9 @@ const Layout = ({ children, userRole, userName, onLogout }) => {
                             <h1 className="font-black text-base sm:text-lg text-slate-800 leading-none tracking-tight">
                                 <span className="text-teal-700">SI</span><span className="text-cyan-500">BKO</span>
                             </h1>
-                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none mt-1">v1.0.0</span>
+                            <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest leading-none mt-1">
+                                {APP_VERSION}
+                            </span>
                         </div>
 
                         <h2 className="font-bold text-sm md:text-base text-slate-600 ml-2 md:ml-4 pl-2 md:pl-4 border-l-2 border-slate-200 hidden sm:block truncate">

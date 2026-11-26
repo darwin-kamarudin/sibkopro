@@ -8,10 +8,13 @@ import PointHistoryModal from './components/PointHistoryModal';
 
 const PointManager = ({ 
     students, pointLogs, masterPoints, sanctionRules, settings, tataTertib, 
-    onAddPoint, onUpdatePoint, onDeletePoint, onUpdateStudent 
+    onAddPoint, onUpdatePoint, onDeletePoint, onUpdateStudent, tabAktif, onTabAktifChange 
 }) => {
     // --- STATE ---
-    const [activeTab, setActiveTab] = useState('violation'); // 'violation' atau 'achievement'
+    // Tab dikendalikan dari URL (/catat/:tab) bila tersedia
+    const [tabLokal, setTabLokal] = useState('violation'); // 'violation' atau 'achievement'
+    const activeTab = tabAktif || tabLokal;
+    const setActiveTab = (id) => { if (onTabAktifChange) onTabAktifChange(id); else setTabLokal(id); };
     const [searchTerm, setSearchTerm] = useState('');
     
     // Modal Input State

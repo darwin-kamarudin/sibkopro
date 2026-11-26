@@ -10,8 +10,10 @@ import {
     CASE_SUGGESTED_ACTIONS,
 } from '../../common/utils/caseContext';
 import { useModalCetakRoute } from '../../common/hooks/useModalCetakRoute';
+import PeriodeSelect from '../../common/components/PeriodeSelect';
+import { periodeDariKunci, cocokPeriode, kunciPeriode } from '../../common/utils/periode';
 
-const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib, sanctionMode = 'poin' }) => {
+const SanctionBook = ({ onSimpanPengaturanCetak, students, pointLogs, sanctionRules, settings, tataTertib, sanctionMode = 'poin' }) => {
     const isPasal = sanctionMode === 'pasal';
     const tataPasal = tataTertib?.pasal || [];
     const tataSp = tataTertib?.spRules || [];
@@ -21,6 +23,9 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedClass, setSelectedClass] = useState('');
     const [statusFilter, setStatusFilter] = useState('');
+    const [periodeKey, setPeriodeKey] = useState('');
+    const periodeFilter = periodeDariKunci(periodeKey);
+    const pointLogsP = useMemo(() => (pointLogs || []).filter(l => cocokPeriode(l, periodeFilter)), [pointLogs, periodeFilter]);
 
     // State Pagination
     const [currentPage, setCurrentPage] = useState(1);
@@ -44,7 +49,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
         const classes = [...new Set(students.map(s => s.class))].sort();
 
         const data = students.map(student => {
-            const studentLogs = pointLogs.filter(l => l.studentId === student.id);
+            const studentLogs = pointLogsP.filter(l => l.studentId === student.id);
 
             // ---- MODE PASAL: status dari akumulasi pasal & ambang SP ----
             if (isPasal) {
@@ -125,7 +130,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
             .sort((a, b) => b.netScore - a.netScore);
 
         return { classes, students: filtered };
-    }, [students, pointLogs, sanctionRules, tataPasal, tataSp, isPasal, searchTerm, selectedClass, statusFilter]);
+    }, [students, pointLogsP, sanctionRules, tataPasal, tataSp, isPasal, searchTerm, selectedClass, statusFilter]);
 
     // --- Pagination ---
     const indexOfLastItem = currentPage * itemsPerPage;
@@ -164,7 +169,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
     };
 
     const handleViewPoints = (student) => { setAutoPreviewBuku(false); setSelectedStudentForHistory(student); };
-    const handleCetakBuku = (student) => { setAutoPreviewBuku(false); setSelectedStudentForHistory(student); };
+    const handleCetakBuku = (student) => { setAutoPreviewBuku(true); setSelectedStudentForHistory(student); };
     const handleViewDetail = (student) => setSelectedStudentForDetail(student);
 
     const getStatusBadge = (severity, text) => {
@@ -224,6 +229,7 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                         onChange={(e) => setSearchTerm(e.target.value)}
                     />
                 </div>
+                <PeriodeSelect value={periodeKey} onChange={(p) => setPeriodeKey(kunciPeriode(p))} kumpulan={pointLogs} className="w-full md:w-56" />
                 <div className="flex gap-2 w-full md:w-auto">
                     <select
                         className="flex-1 md:flex-none px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 cursor-pointer"
@@ -419,9 +425,11 @@ const SanctionBook = ({ students, pointLogs, sanctionRules, settings, tataTertib
                 tataTertib={tataTertib}
                 isOpen={!!selectedStudentForHistory}
                 autoPreview={autoPreviewBuku}
+                onSimpanPengaturanCetak={onSimpanPengaturanCetak}
                 onClose={() => { setAutoPreviewBuku(false); setSelectedStudentForHistory(null); }}
                 student={selectedStudentForHistory}
-                pointLogs={pointLogs}
+                pointLogs={pointLogsP}
+                periode={periodeFilter}
                 sanctionRules={sanctionRules}
                 settings={settings}
             />

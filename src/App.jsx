@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom';
 
 import ProtectedRoute from './common/components/ProtectedRoute';
 import Layout from './common/components/Layout';
+import LoadingScreen from './common/components/LoadingScreen';
 import Login from './features/auth/Login';
 
 import { useAuthSession } from './common/hooks/useAuthSession';
@@ -33,11 +34,7 @@ export default function App() {
     const { students, journals, pointLogs } = useGuruRecords(authUser, appUser, () => setLoading(false));
 
     if (loading) {
-        return (
-            <div className="h-screen flex items-center justify-center text-slate-500 font-bold animate-pulse">
-                Loading System...
-            </div>
-        );
+        return <LoadingScreen message="Memuat sistem & menyiapkan data..." />;
     }
 
     return (

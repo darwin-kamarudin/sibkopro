@@ -5,16 +5,15 @@ import { normalizeKategori, KATEGORI_LABEL } from '../../common/utils/tataTertib
 
 const SUB_TABS = [
     { id: 'pasal', label: 'Pasal Pelanggaran', icon: AlertTriangle },
-    { id: 'prestasi', label: 'Prestasi', icon: Trophy },
-    { id: 'sp', label: 'Ambang SP', icon: ListOrdered },
+    { id: 'sp', label: 'Ambang SP', icon: Gavel },
 ];
 
 const emptyPasal = { butir: '', kategori: 'ringan', uraian: '' };
 const emptyPrestasi = { kode: '', bidang: '', kriteria: '', sertifikat: '', waktu: '', penanggung: '' };
 const emptySp = { level: 'SP1', ringan: 0, sedang: 0, berat: 0, tindakan: '' };
 
-const TataTertibSettings = ({ tataTertib, sanctionMode, onSaveMode, onSaveTataTertib }) => {
-    const [sub, setSub] = useState('pasal');
+const TataTertibSettings = ({ tataTertib, sanctionMode, onSaveMode, onSaveTataTertib, subAwal = 'pasal' }) => {
+    const [sub, setSub] = useState(subAwal);
     const [selected, setSelected] = useState([]);
     const [formPasal, setFormPasal] = useState(emptyPasal);
     const [formPrestasi, setFormPrestasi] = useState(emptyPrestasi);
@@ -130,33 +129,6 @@ const TataTertibSettings = ({ tataTertib, sanctionMode, onSaveMode, onSaveTataTe
 
     return (
         <div className="space-y-6">
-            {/* MODE SANKSI */}
-            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                <div className="text-xs font-bold text-slate-500 uppercase mb-2">Mode Sanksi Sekolah</div>
-                <div className="flex flex-col md:flex-row gap-3">
-                    {[
-                        { id: 'poin', label: 'Berbasis Poin', desc: 'Sanksi dihitung dari total poin pelanggaran (perilaku lama).' },
-                        { id: 'pasal', label: 'Berbasis Pasal', desc: 'Pelanggaran dicatat per butir pasal; kategori dan rekomendasi SP mengikuti tata tertib.' },
-                    ].map(m => (
-                        <button key={m.id} onClick={() => sanctionMode !== m.id && onSaveMode(m.id)}
-                            className={`flex-1 text-left p-3 rounded-lg border transition-all ${sanctionMode === m.id ? 'bg-white border-blue-400 ring-1 ring-blue-200' : 'bg-white border-slate-200 hover:border-slate-300'}`}>
-                            <div className="font-bold text-sm text-slate-800">{sanctionMode === m.id ? '● ' : '○ '}{m.label}</div>
-                            <div className="text-xs text-slate-500 mt-1">{m.desc}</div>
-                        </button>
-                    ))}
-                </div>
-            </div>
-
-            {/* SUB TAB */}
-            <div className="flex gap-2 bg-slate-100 p-1 rounded-lg w-fit">
-                {SUB_TABS.map(t => (
-                    <button key={t.id} onClick={() => { setSub(t.id); setSelected([]); }}
-                        className={`px-3 py-2 rounded-md text-sm font-bold flex items-center gap-2 ${sub === t.id ? 'bg-white shadow text-blue-700' : 'text-slate-500 hover:text-slate-700'}`}>
-                        <t.icon size={15} /> {t.label}
-                    </button>
-                ))}
-            </div>
-
             {/* TOOLBAR */}
             <div className="flex flex-wrap gap-2 justify-between items-center">
                 <p className="text-xs text-slate-500">

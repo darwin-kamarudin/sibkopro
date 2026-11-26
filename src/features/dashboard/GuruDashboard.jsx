@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../common/config/routeMap';
+import PeriodeSelect from '../../common/components/PeriodeSelect';
+import { periodeDari, periodeDariKunci, kunciPeriode, cocokPeriode, rentangPeriode } from '../../common/utils/periode';
 import { BlokHariIni, BlokPerluTindakLanjut, BlokRekapBulan, BlokKelengkapan, BlokTrenKehadiran } from './DashboardBlok';
 import { ambilPresensiRentang, ringkasHariIni, siswaPerluPantauan, tanggalLokal, tanggalMundur, rekapBulanIni, kelengkapanSiswa, awalBulan, trenKehadiran } from './dashboardMetrics';
 
@@ -18,8 +20,16 @@ const TABS_DASHBOARD = [
     { id: 'aktivitas', label: 'Aktivitas', short: 'Aktivitas', Icon: Activity },
 ];
 
-const GuruDashboard = ({ students = [], pointLogs = [], journals = [], user, settings, sanctionRules = [], tabAktif, onTabAktifChange }) => {
+const GuruDashboard = ({ students = [], pointLogs: pointLogsAll = [], journals: journalsAll = [], user, settings, sanctionRules = [], tabAktif, onTabAktifChange }) => {
     const navigate = useNavigate();
+
+    // --- PERIODE AKADEMIK (default: periode hari ini) ---
+    const hariIniPeriode = tanggalLokal();
+    const [periodeKey, setPeriodeKey] = useState(kunciPeriode(periodeDari(hariIniPeriode)));
+    const periodeFilter = periodeDariKunci(periodeKey);
+    const periodeRentang = rentangPeriode(periodeFilter);
+    const pointLogs = useMemo(() => pointLogsAll.filter(l => cocokPeriode(l, periodeFilter)), [pointLogsAll, periodeFilter]);
+    const journals = useMemo(() => journalsAll.filter(j => cocokPeriode(j, periodeFilter)), [journalsAll, periodeFilter]);
     // Tab dikendalikan dari URL (/dashboard/:tab); tanpa URL, dikelola lokal
     const [tabLokal, setTabLokal] = useState('ringkasan');
     const tab = tabAktif || tabLokal;
@@ -27,6 +37,7 @@ const GuruDashboard = ({ students = [], pointLogs = [], journals = [], user, set
 
     // --- DATA PRESENSI (14 hari terakhir, satu query) ---
     const tanggalHariIni = tanggalLokal();
+    const tanggalRekap = periodeRentang ? [periodeRentang.sampai, tanggalHariIni].sort()[0] : tanggalHariIni;
     const [presensiDocs, setPresensiDocs] = useState([]);
     const [presensiLoading, setPresensiLoading] = useState(true);
     const [presensiError, setPresensiError] = useState(null);
@@ -35,25 +46,27 @@ const GuruDashboard = ({ students = [], pointLogs = [], journals = [], user, set
         let aktif = true;
         setPresensiLoading(true);
         setPresensiError(null);
-        const dariFetch = [tanggalMundur(14), awalBulan(tanggalHariIni)].sort()[0];
-        ambilPresensiRentang(user.id, dariFetch, tanggalHariIni)
+        const dariDefault = [tanggalMundur(14), awalBulan(tanggalHariIni)].sort()[0];
+        const dariFetch = periodeRentang ? [dariDefault, periodeRentang.dari].sort()[0] : dariDefault;
+        const sampaiFetch = periodeRentang ? [tanggalHariIni, periodeRentang.sampai].sort()[0] : tanggalHariIni;
+        ambilPresensiRentang(user.id, dariFetch, sampaiFetch)
             .then((d) => { if (aktif) setPresensiDocs(d); })
             .catch((e) => { if (aktif) setPresensiError(e.message); })
             .finally(() => { if (aktif) setPresensiLoading(false); });
         return () => { aktif = false; };
-    }, [user?.id, tanggalHariIni]);
+    }, [user?.id, tanggalHariIni, periodeRentang?.dari, periodeRentang?.sampai]);
 
     const ringkasHari = useMemo(
         () => ringkasHariIni(students, presensiDocs, tanggalHariIni),
         [students, presensiDocs, tanggalHariIni]
     );
     const rekapBulan = useMemo(
-        () => rekapBulanIni({ students, docs: presensiDocs, pointLogs, journals, tanggal: tanggalHariIni }),
-        [students, presensiDocs, pointLogs, journals, tanggalHariIni]
+        () => rekapBulanIni({ students, docs: presensiDocs, pointLogs, journals, tanggal: tanggalRekap }),
+        [students, presensiDocs, pointLogs, journals, tanggalRekap]
     );
     const kelengkapan = useMemo(() => kelengkapanSiswa(students), [students]);
-    const tren = useMemo(() => trenKehadiran(presensiDocs, tanggalHariIni, 14), [presensiDocs, tanggalHariIni]);
-    const labelBulan = new Date().toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+    const tren = useMemo(() => trenKehadiran(presensiDocs, tanggalRekap, 14), [presensiDocs, tanggalRekap]);
+    const labelBulan = new Date(`${tanggalRekap}T00:00:00`).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
     const perluPantau = useMemo(
         () => siswaPerluPantauan({ students, pointLogs, sanctionRules, docs: presensiDocs, tanggal: tanggalHariIni }),
         [students, pointLogs, sanctionRules, presensiDocs, tanggalHariIni]
@@ -185,6 +198,14 @@ const GuruDashboard = ({ students = [], pointLogs = [], journals = [], user, set
                 </div>
             </div>
 
+            {/* PEMILIH PERIODE */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+                <p className="text-xs text-slate-500">Pelanggaran, prestasi, layanan, dan tren kehadiran mengikuti periode yang dipilih.</p>
+                <div className="w-full sm:w-64">
+                    <PeriodeSelect value={periodeKey} onChange={(p) => setPeriodeKey(kunciPeriode(p))} kumpulan={[...journalsAll, ...pointLogsAll]} />
+                </div>
+            </div>
+
             {/* MENU TAB DASHBOARD (mobile: 5 kolom ikon + label, gaya SAGULI) */}
             <div className="grid grid-cols-5 sm:flex sm:flex-wrap gap-1 bg-white border border-slate-200 rounded-2xl p-1.5 shadow-sm">
                 {TABS_DASHBOARD.map((t) => {
@@ -263,12 +284,12 @@ const GuruDashboard = ({ students = [], pointLogs = [], journals = [], user, set
                                                 <QuickActionBtn 
                                                     icon={PlusCircle} label="Input Pelanggaran" 
                                                     color="bg-red-50 text-red-600 hover:bg-red-100" 
-                                                    onClick={() => navigate('/rekam-jejak/catat-poin')}
+                                                    onClick={() => navigate('/catat/pelanggaran')}
                                                 />
                                                 <QuickActionBtn 
                                                     icon={Trophy} label="Input Prestasi" 
                                                     color="bg-green-50 text-green-600 hover:bg-green-100" 
-                                                    onClick={() => navigate('/rekam-jejak/catat-poin')}
+                                                    onClick={() => navigate('/catat/pelanggaran')}
                                                 />
                                                 <QuickActionBtn 
                                                     icon={FileText} label="Tulis Jurnal" 

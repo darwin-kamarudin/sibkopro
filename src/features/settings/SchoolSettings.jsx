@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Settings, Save, Image as ImageIcon, MapPin, CalendarClock, Building2, FileSignature, UploadCloud, ChevronRight, Link as LinkIcon, Trash2, Eye, Plus, Bold } from 'lucide-react';
+import { periodeDari, labelPeriode, tanggalHariIniLokal } from '../../common/utils/periode';
 
 const KOP_FONTS = ['Default Sistem', 'Times New Roman', 'Arial', 'Tahoma', 'Bookman Old Style'];
 const FONT_CSS = {
@@ -31,6 +32,8 @@ const siapkanPayload = (f) => {
         ...f,
         kopBaris,
         kopAlamat,
+        academicYear: periodeDari(tanggalHariIniLokal()).academicYear,
+        semester: periodeDari(tanggalHariIniLokal()).semester,
         government: kopBaris[0].text,
         department: kopBaris[1].text,
         name: kopBaris[2].text,
@@ -39,7 +42,7 @@ const siapkanPayload = (f) => {
     };
 };
 
-const SchoolSettings = ({ settings, onSave, tabAktif, onTabAktifChange }) => {
+const SchoolSettings = ({ settings, onSave, tabAktif, onTabAktifChange, onSinkronPeriode }) => {
     // Default State
     const [form, setForm] = useState({ 
         academicYear: '2025/2026',
@@ -201,47 +204,30 @@ const SchoolSettings = ({ settings, onSave, tabAktif, onTabAktifChange }) => {
                     {/* --- PERIODE AKADEMIK --- */}
                     {activeTab === 'academic' && (
                         <div className="space-y-6">
-                            <SectionHeader title="Periode Akademik" icon={CalendarClock} desc="Tentukan tahun ajaran dan semester aktif saat ini." />
-                            
-                            <div className="bg-yellow-50 p-4 rounded-xl border border-yellow-200 mb-6 text-sm text-yellow-800 flex items-start gap-3">
-                                <AlertTriangle className="flex-shrink-0 mt-0.5" size={18}/>
-                                <p>Perubahan periode akademik akan mempengaruhi filter default pada semua menu laporan dan input data.</p>
+                            <SectionHeader title="Periode Akademik" icon={CalendarClock} desc="Periode dihitung otomatis dari tanggal. Tidak perlu diatur manual." />
+
+                            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                                <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">Periode aktif (otomatis)</p>
+                                <p className="text-2xl font-black text-slate-800">{labelPeriode(periodeDari(tanggalHariIniLokal()))}</p>
+                                <ul className="text-xs text-slate-600 list-disc pl-5 space-y-1">
+                                    <li>Tahun ajaran: 1 Juli sampai 30 Juni.</li>
+                                    <li>Semester Ganjil: Juli sampai Desember.</li>
+                                    <li>Semester Genap: Januari sampai Juni.</li>
+                                </ul>
+                                <p className="text-[11px] text-slate-400">Setiap jurnal, pelanggaran, dan prestasi menyimpan periodenya sesuai tanggal catatan, sehingga tidak berubah saat periode berganti.</p>
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Tahun Pelajaran</label>
-                                    <input 
-                                        type="text" 
-                                        name="academicYear" 
-                                        value={form.academicYear} 
-                                        onChange={handleChange} 
-                                        placeholder="Contoh: 2025/2026"
-                                        className="w-full p-3 border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 outline-none font-bold text-slate-700"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs font-bold text-slate-500 uppercase mb-1">Semester Aktif</label>
-                                    <div className="flex bg-slate-100 p-1 rounded-lg">
-                                        {['Ganjil', 'Genap'].map(smt => (
-                                            <button
-                                                key={smt} onClick={() => setForm({...form, semester: smt})}
-                                                className={`flex-1 py-2.5 text-sm font-bold rounded-md transition-all ${
-                                                    form.semester === smt 
-                                                    ? 'bg-white text-blue-600 shadow-sm' 
-                                                    : 'text-slate-500 hover:text-slate-700'
-                                                }`}
-                                            >
-                                                {smt}
-                                            </button>
-                                        ))}
+                            {onSinkronPeriode && (
+                                <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div className="text-xs text-slate-600 leading-relaxed">
+                                        <b>Sinkronkan periode catatan lama.</b> Menghitung ulang periode jurnal, pelanggaran, dan prestasi dari tanggalnya. Cukup dijalankan sekali.
                                     </div>
+                                    <button type="button" onClick={onSinkronPeriode} className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold shrink-0">Sinkronkan Periode</button>
                                 </div>
-                            </div>
+                            )}
                         </div>
                     )}
 
-                    {/* --- PROFIL SEKOLAH --- */}
                     {activeTab === 'kop' && (
                         <div className="flex flex-col gap-6">
                             <SectionHeader title="Profil & Kop Surat" icon={Building2} desc="Atur identitas, logo, font, dan alamat kop surat yang tampil pada dokumen PDF." />

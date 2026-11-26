@@ -129,8 +129,8 @@ export async function buatPdfRekapKelas({
   const jumlahHari = new Date(yy, mm, 0).getDate();
   const pengaturan = pengaturanDariSettings(settings, guruNama);
   const periode = periodeDari(dari);
-  const tahunAjaran = settings.academicYear || periode.tahun_ajaran;
-  const semester = settings.semester || periode.semester;
+  const tahunAjaran = periode.tahun_ajaran;
+  const semester = periode.semester;
   const libur = new Set(hariLibur.map((h) => h.tanggal));
   const liburNama = Object.fromEntries(hariLibur.map((h) => [h.tanggal, h.nama]));
   const hariEfektif = (tgl) => isHariEfektif(tgl, { sabtuEfektif: !!sabtuEfektif, libur });
@@ -377,8 +377,8 @@ export async function buatPdfRekapIndividu({
   const libur = hariLibur.map((h) => h.tanggal);
   const hari = rekapHari(dari, sampai, { sabtuEfektif: !!sabtuEfektif, libur });
   const periode = periodeDari(dari);
-  const tahunAjaran = settings.academicYear || periode.tahun_ajaran;
-  const semester = settings.semester || periode.semester;
+  const tahunAjaran = periode.tahun_ajaran;
+  const semester = periode.semester;
 
   const paper = opsi.paper || 'A4';
   const orientation = opsi.orientation || 'portrait';

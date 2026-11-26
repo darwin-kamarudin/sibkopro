@@ -10,8 +10,11 @@ export const ROUTES = {
         aktivitas: '/dashboard/aktivitas',
     },
     layananCatat: '/layanan/catat',
+    catat: {
+        pelanggaran: '/catat/pelanggaran',
+        prestasi: '/catat/prestasi',
+    },
     rekamJejak: {
-        catatPoin: '/rekam-jejak/catat-poin',
         bukuSiswa: '/rekam-jejak/buku-siswa',
         bukuPrestasi: '/rekam-jejak/buku-prestasi',
         bukuSanksi: '/rekam-jejak/buku-sanksi',
@@ -28,6 +31,14 @@ export const ROUTES = {
     master: {
         siswa: '/master/siswa',
         poinSanksi: '/master/poin-sanksi',
+        pasal: '/master/pasal',
+        pasalPelanggaran: '/master/pasal/pelanggaran',
+        pasalPoinPrestasi: '/master/pasal/poin-prestasi',
+        pasalAmbangSp: '/master/pasal/ambang-sp',
+        poin: '/master/poin',
+        poinPelanggaran: '/master/poin/pelanggaran',
+        poinPrestasi: '/master/poin/prestasi',
+        poinAturanSanksi: '/master/poin/aturan-sanksi',
     },
     pengaturan: {
         periode: '/pengaturan/periode',
@@ -40,7 +51,8 @@ export const ROUTES = {
 // URL lama -> URL baru
 export const LEGACY_REDIRECTS = {
     '/journal': ROUTES.layananCatat,
-    '/points': ROUTES.rekamJejak.catatPoin,
+    '/points': ROUTES.catat.pelanggaran,
+    '/rekam-jejak/catat-poin': ROUTES.catat.pelanggaran,
     '/point-book': ROUTES.rekamJejak.bukuSiswa,
     '/achievement-book': ROUTES.rekamJejak.bukuPrestasi,
     '/sanction-book': ROUTES.rekamJejak.bukuSanksi,

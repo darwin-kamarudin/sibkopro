@@ -21,12 +21,15 @@ export const TEMA = {
 };
 
 export const LATAR = [
-  { id: 'polos', nama: 'Polos' },
+  { id: 'polos', nama: 'Polos (putih)' },
   { id: 'garis', nama: 'Garis' },
-  { id: 'gradasi', nama: 'Gradasi' },
-  { id: 'titik', nama: 'Titik' },
   { id: 'kotak', nama: 'Kotak' },
+  { id: 'blok', nama: 'Blok Selang-seling' },
+  { id: 'titik', nama: 'Titik' },
   { id: 'diagonal', nama: 'Diagonal' },
+  { id: 'segitiga', nama: 'Segitiga' },
+  { id: 'hexagon', nama: 'Heksagon' },
+  { id: 'silang', nama: 'Silang' },
   { id: 'lingkaran', nama: 'Lingkaran' },
 ];
 
@@ -109,37 +112,66 @@ function gambarLatar(g, latar, warna) {
       g.lineWidth = 1.5;
       for (let y = 100; y < CARD_H; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(CARD_W, y); g.stroke(); }
       break;
-    case 'gradasi': {
-      const grad = g.createLinearGradient(0, 0, 0, CARD_H);
-      grad.addColorStop(0, hexA(warna, 0.22));
-      grad.addColorStop(0.55, hexA(warna, 0.04));
-      grad.addColorStop(1, 'rgba(255,255,255,1)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, CARD_W, CARD_H);
-      break;
-    }
-    case 'titik':
-      g.fillStyle = hexA(warna, 0.20);
-      for (let x = 14; x < CARD_W; x += 20) for (let y = 110; y < CARD_H; y += 20) {
-        g.beginPath(); g.arc(x, y, 2, 0, Math.PI * 2); g.fill();
-      }
-      break;
     case 'kotak':
       g.strokeStyle = hexA(warna, 0.10);
       g.lineWidth = 1;
       for (let x = 0; x < CARD_W; x += 24) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, CARD_H); g.stroke(); }
       for (let y = 0; y < CARD_H; y += 24) { g.beginPath(); g.moveTo(0, y); g.lineTo(CARD_W, y); g.stroke(); }
       break;
+    case 'blok':
+      g.fillStyle = hexA(warna, 0.06);
+      for (let x = 0; x < CARD_W; x += 24) for (let y = 0; y < CARD_H; y += 24) {
+        if (((x / 24) + (y / 24)) % 2 === 0) g.fillRect(x, y, 24, 24);
+      }
+      break;
+    case 'titik':
+      g.fillStyle = hexA(warna, 0.14);
+      for (let x = 14; x < CARD_W; x += 20) for (let y = 110; y < CARD_H; y += 20) {
+        g.beginPath(); g.arc(x, y, 1.6, 0, Math.PI * 2); g.fill();
+      }
+      break;
     case 'diagonal':
-      g.strokeStyle = hexA(warna, 0.10);
+      g.strokeStyle = hexA(warna, 0.09);
       g.lineWidth = 3;
       for (let x = -CARD_H; x < CARD_W; x += 26) { g.beginPath(); g.moveTo(x, CARD_H); g.lineTo(x + CARD_H, 0); g.stroke(); }
+      break;
+    case 'segitiga':
+      g.fillStyle = hexA(warna, 0.07);
+      for (let row = 0, y = 0; y < CARD_H + 28; y += 24, row++) {
+        for (let x = (row % 2) * 16; x < CARD_W + 28; x += 32) {
+          g.beginPath(); g.moveTo(x, y + 20); g.lineTo(x + 14, y); g.lineTo(x + 28, y + 20); g.closePath(); g.fill();
+        }
+      }
+      break;
+    case 'hexagon': {
+      g.strokeStyle = hexA(warna, 0.10);
+      g.lineWidth = 1;
+      const r = 12, h = Math.sqrt(3) * r;
+      for (let row = 0, y = 0; y < CARD_H + h; y += h / 2, row++) {
+        for (let x = (row % 2) * 1.5 * r; x < CARD_W + 2 * r; x += 3 * r) {
+          g.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const ang = (Math.PI / 3) * k + Math.PI / 6;
+            const px = x + r * Math.cos(ang), py = y + r * Math.sin(ang);
+            if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
+          }
+          g.closePath(); g.stroke();
+        }
+      }
+      break;
+    }
+    case 'silang':
+      g.strokeStyle = hexA(warna, 0.12);
+      g.lineWidth = 1.4;
+      for (let x = 15; x < CARD_W; x += 30) for (let y = 110; y < CARD_H; y += 30) {
+        g.beginPath(); g.moveTo(x - 4, y); g.lineTo(x + 4, y); g.moveTo(x, y - 4); g.lineTo(x, y + 4); g.stroke();
+      }
       break;
     case 'lingkaran': {
       const bulatan = [[60, 140, 70], [580, 120, 90], [520, 340, 60], [110, 330, 80], [320, 200, 110]];
       bulatan.forEach(([x, y, r]) => {
         g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
-        g.fillStyle = hexA(warna, 0.07); g.fill();
+        g.fillStyle = hexA(warna, 0.05); g.fill();
       });
       break;
     }
@@ -203,7 +235,7 @@ const logoSekolahDari = (p) => {
 // ---------- SISI DEPAN (susunan desain asli SIBKO; skala kanvas mengikuti SAGULI) ----------
 export async function buatDepan(s, pengaturan, guruNama, opsi = DEFAULT_OPSI) {
   const tema = TEMA[opsi.tema] || TEMA.merah;
-  const { c, g } = buatCanvas(tema, opsi.latar, tema.lembut);
+  const { c, g } = buatCanvas(tema, opsi.latar, '#ffffff');
   const sekolah = namaSekolahDari(pengaturan);
   // Data siswa SIBKO memakai name/class/gender; field lama tetap dibaca sebagai cadangan
   const nama = s.name || s.nama_siswa || s.nama || '-';
