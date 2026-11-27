@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
     Printer, Users, BookOpen, Map, FileText, FileCheck, 
     ChevronRight, ChevronDown, Eye, Search, X, Info, Layers,
@@ -8,15 +8,20 @@ import { LAYANAN_TYPES } from '../../common/utils/constants';
 import { formatIndoDate } from '../../common/utils/helpers';
 
 // IMPORT KOMPONEN
-import { PrintPreviewModal, MONTH_NAMES, getAcademicPeriod } from './components/ReportShared';
+import { PrintPreviewModal, MONTH_NAMES, getAcademicPeriod, pastikanFont } from './components/ReportShared';
 import { JournalReportModal, ServiceProofModal } from './components/ActivityReports';
 import { PeriodRangePicker, inRange, normalizeRange } from './components/PeriodRange';
 import { RiskMapReportModal } from './components/StudentReports';
 import CounselingHistoryModal from '../counseling/components/CounselingHistoryModal';
 import { ServiceReportModal } from './components/ServiceReportModal';
 
-const Reports = ({ journals = [], students = [], pointLogs = [], settings = {} }) => {
-    const [activeTab, setActiveTab] = useState('journal');
+const Reports = ({ journals = [], students = [], pointLogs = [], settings = {}, tabAktif, onTabAktifChange }) => {
+    // Muat font kop global lebih dulu agar pratinjau PDF memakai font yang dipilih
+    useEffect(() => { pastikanFont(settings); }, [settings?.kopFont]);
+    // Tab dikendalikan dari URL (/laporan/:tab) bila tersedia
+    const [tabLokal, setTabLokal] = useState('journal');
+    const activeTab = tabAktif || tabLokal;
+    const setActiveTab = (id) => { if (onTabAktifChange) onTabAktifChange(id); else setTabLokal(id); };
     const [modals, setModals] = useState({ journal: false, classReport: false, serviceType: false, serviceProof: false, individual: false, riskMap: false });
     const [selectedServiceType, setSelectedServiceType] = useState(LAYANAN_TYPES[0]);
 

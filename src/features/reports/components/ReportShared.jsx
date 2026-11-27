@@ -1,6 +1,9 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { Printer } from 'lucide-react';
+import { drawKop, ensureKopFont } from '../../../common/pdf/pdfKop';
+import { getPrintConfig } from '../../../common/pdf/printConfig';
+import { tutupDokumen } from '../../../common/pdf/pdfDokumen';
 
 // --- DATA KONSTANTA & HELPER ---
 export const MONTH_NAMES = [
@@ -108,4 +111,27 @@ export const PrintPreviewModal = ({ isOpen, onClose, title, children }) => {
         </div>,
         document.body
     );
+};
+
+// ---------- Mesin cetak GLOBAL untuk laporan ----------
+// Memastikan font kop global sudah termuat (dipanggil sebelum pratinjau dibuat)
+export const pastikanFont = (settings) => ensureKopFont(settings?.kopFont).catch(() => {});
+
+// Menggambar kop dari pengaturan global. Mengembalikan y awal konten.
+export const aturKop = (doc, font, settings, tampilKop) => {
+    if (!tampilKop) return 20;
+    return drawKop(doc, font, settings, { ML: 14, MR: 14 }).contentY;
+};
+
+// Menutup laporan dengan blok TTD global. signOptions: { principal, counselor }
+// principal -> Kepala Sekolah (kepsek), counselor -> Guru BK (bk)
+export const tutupLaporanPdf = (doc, font, { settings, y, signOptions }) => {
+    const W = doc.internal.pageSize.getWidth();
+    const H = doc.internal.pageSize.getHeight();
+    // Kunci opsi modal -> kunci blok TTD global
+    const PETA_TTD = { principal: 'kepsek', vicePrincipal: 'waka', counselor: 'bk', homeroom: 'wali', parent: 'ortu' };
+    const dipilih = Object.entries(PETA_TTD).filter(([k]) => signOptions?.[k]).map(([, v]) => v);
+    const cfg = { ...getPrintConfig(settings, 'laporan'), ttdDefault: dipilih };
+    const ctx = { doc, font, cfg, W, H, ML: 14, MR: 14, usable: W - 28, centerX: W / 2, y, student: {}, guruNama: '', settings };
+    return tutupDokumen(ctx, { dipilih });
 };

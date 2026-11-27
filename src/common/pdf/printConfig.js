@@ -26,7 +26,7 @@ export const DEFAULT_PRINT = {
     paper: 'a4',
     orientation: 'portrait',
     kop: false,
-    titimangsaAktif: false,
+    titimangsaAktif: true,
     siswaTtdAktif: false,
     dokumen: Object.fromEntries(Object.entries(JENIS_DOKUMEN).map(([k, v]) => [k, { ttd: v.defaultTtd }])),
 };

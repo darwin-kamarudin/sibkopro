@@ -88,14 +88,7 @@ export default function GuruRoutes({
             sanctionMode={sanctionMode}
         />
     );
-    const reportsEl = (
-        <Reports
-            journals={journals}
-            students={students}
-            pointLogs={pointLogsMode}
-            settings={signedSettings}
-        />
-    );
+
     const letterManagerEl = (
         <LetterManager
             students={students}
@@ -178,8 +171,9 @@ export default function GuruRoutes({
             <Route path="/rekam-jejak/buku-prestasi/modal-cetak" element={achievementBookEl} />
             <Route path="/rekam-jejak/buku-sanksi" element={sanctionBookEl} />
             <Route path="/rekam-jejak/buku-sanksi/modal-cetak" element={sanctionBookEl} />
-            <Route path="/laporan" element={reportsEl} />
-            <Route path="/laporan/modal-cetak" element={reportsEl} />
+            <Route path="/laporan" element={<Navigate to="/laporan/jurnal-bulanan" replace />} />
+            <Route path="/laporan/:tab" element={<ReportsRoute journals={journals} students={students} pointLogs={pointLogsMode} settings={signedSettings} />} />
+            <Route path="/laporan/:tab/modal-cetak" element={<ReportsRoute journals={journals} students={students} pointLogs={pointLogsMode} settings={signedSettings} />} />
             <Route path="/surat" element={letterManagerEl} />
             <Route path="/surat/modal-cetak" element={letterManagerEl} />
 
@@ -361,6 +355,30 @@ function CatatRoute(props) {
             {...props}
             tabAktif={tabAktif}
             onTabAktifChange={(id) => navigate(`/catat/${CATAT_SLUG[id]}`)}
+        />
+    );
+}
+
+// ---------- Sub-URL Cetak Laporan: /laporan/:tab ----------
+const LAPORAN_TAB = {
+    'jurnal-bulanan': 'journal',
+    'riwayat-konseling': 'individual',
+    'peta-kerawanan': 'riskMap',
+    'laporan-layanan': 'serviceType',
+    'bukti-layanan': 'serviceProof',
+};
+const LAPORAN_SLUG = Object.fromEntries(Object.entries(LAPORAN_TAB).map(([slug, id]) => [id, slug]));
+
+function ReportsRoute(props) {
+    const { tab } = useParams();
+    const navigate = useNavigate();
+    const tabAktif = LAPORAN_TAB[tab];
+    if (!tabAktif) return <Navigate to="/laporan/jurnal-bulanan" replace />;
+    return (
+        <Reports
+            {...props}
+            tabAktif={tabAktif}
+            onTabAktifChange={(id) => navigate(`/laporan/${LAPORAN_SLUG[id]}`)}
         />
     );
 }

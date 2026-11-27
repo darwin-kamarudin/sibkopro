@@ -8,11 +8,13 @@ import {
     Eye, EyeOff
 } from 'lucide-react';
 import { formatIndoDate } from '../../../common/utils/helpers';
-import { getAcademicPeriod } from './ReportShared';
+import { getAcademicPeriod, aturKop, tutupLaporanPdf } from './ReportShared';
+import { createDokumen } from '../../../common/pdf/pdfKop';
 import { LAYANAN_TYPES } from '../../../common/utils/constants';
 import { inRange, normalizeRange, rangeLabel, rangeFileTag, PeriodRangePicker } from './PeriodRange';
 import { useFormDraft } from '../../../common/hooks/useFormDraft';
 import DraftStatusBar from '../../../common/components/DraftStatusBar';
+import { JARAK } from '../../../common/pdf/pdfDokumen';
 
 const KLASIKAL = 'Bimbingan Klasikal';
 
@@ -163,38 +165,17 @@ export const ServiceReportModal = ({
     };
 
     const createPDFDoc = () => {
-        const format = paperSize === 'f4' ? [215, 330] : 'a4';
-        const doc = new jsPDF({ orientation, unit: 'mm', format });
-        doc.setFont('helvetica', 'normal');
+        const { doc, font: F } = createDokumen({ paper: paperSize, orientation, kopFont: settings?.kopFont });
         const pageWidth = doc.internal.pageSize.getWidth();
         const centerX = pageWidth / 2;
 
-        let currentY = 12;
-        if (showLetterhead) {
-            doc.setFontSize(12);
-            doc.text((settings?.government || 'PEMERINTAH DAERAH').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 6;
-            doc.text((settings?.department || 'DINAS PENDIDIKAN').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 7;
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-            doc.text((settings?.name || 'NAMA SEKOLAH ANDA').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 6;
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-            doc.text(settings?.address || 'Alamat Sekolah...', centerX, currentY, { align: 'center' });
-            if (settings?.address2) { currentY += 5; doc.setFont('helvetica', 'italic'); doc.text(settings.address2, centerX, currentY, { align: 'center' }); }
-            const logoY = 12; const logoSize = 24; const logoMargin = orientation === 'landscape' ? 20 : 12;
-            if (settings?.logo) try { doc.addImage(settings.logo, 'PNG', logoMargin, logoY, logoSize, logoSize); } catch (e) {}
-            if (settings?.logo2) try { doc.addImage(settings.logo2, 'PNG', pageWidth - logoMargin - logoSize, logoY, logoSize, logoSize); } catch (e) {}
-            currentY += 6; doc.setLineWidth(0.5); doc.line(10, currentY, pageWidth - 10, currentY); doc.setLineWidth(0.1); currentY += 10;
-        } else {
-            currentY = 20;
-        }
+        let currentY = aturKop(doc, F, settings, showLetterhead);
 
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+        doc.setFont(F, 'bold'); doc.setFontSize(12);
         doc.text(`LAPORAN LAYANAN: ${localServiceType.toUpperCase()}`, centerX, currentY, { align: 'center' });
-        doc.line(centerX - 50, currentY + 1, centerX + 50, currentY + 1);
+        
         currentY += 6;
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
+        doc.setFont(F, 'normal'); doc.setFontSize(10);
         const kelasText = isKlasikal && localClass ? ` | Kelas: ${localClass}` : '';
         doc.text(`Periode: ${periodText}${kelasText} | Semester: ${semester} ${academicYear}`, centerX, currentY, { align: 'center' });
 
@@ -226,43 +207,15 @@ export const ServiceReportModal = ({
         });
 
         let finalY = doc.lastAutoTable.finalY + 8;
-        if (finalY > doc.internal.pageSize.getHeight() - 70) { doc.addPage(); finalY = 20; }
 
-        doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+        doc.setFont(F, 'bold'); doc.setFontSize(10);
         doc.text('Rekapitulasi:', 14, finalY);
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(F, 'normal');
         doc.text(`Jumlah sesi layanan: ${rekap.sesi}`, 14, finalY + 5);
         doc.text(`Jumlah siswa yang dilayani: ${rekap.siswa}`, 14, finalY + 10);
-        finalY += 20;
+        finalY += 14;
 
-        const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-        const city = settings?.city || 'Tempat';
-        doc.setFontSize(11);
-        const leftX = 50; const rightX = pageWidth - 50;
-
-        const renderSigBlock = (title, name, nip, xPos, isRightSide) => {
-            if (isRightSide) doc.text(`${city}, ${dateStr}`, xPos, finalY, { align: 'center' });
-            doc.setFont('helvetica', 'normal');
-            doc.text(title, xPos, finalY + 5, { align: 'center' });
-            doc.setFont('helvetica', 'bold');
-            doc.text(name, xPos, finalY + 30, { align: 'center' });
-            const nameWidth = doc.getTextWidth(name);
-            doc.setLineWidth(0.3); doc.line(xPos - (nameWidth / 2) - 2, finalY + 31, xPos + (nameWidth / 2) + 2, finalY + 31);
-            doc.setFont('helvetica', 'normal');
-            if (nip && nip !== '-') doc.text(`NIP. ${nip}`, xPos, finalY + 36, { align: 'center' });
-        };
-
-        const p_counselor = { title: 'Guru BK / Konselor', name: settings?.counselor || '(................)', nip: settings?.nipCounselor };
-        const p_head = { title: 'Kepala Sekolah', name: settings?.headmaster || '(................)', nip: settings?.nipHeadmaster };
-
-        if (signOptions.principal) {
-            doc.text('Mengetahui,', leftX, finalY, { align: 'center' });
-            renderSigBlock(p_head.title, p_head.name, p_head.nip, leftX, false);
-        }
-        if (signOptions.counselor) {
-            renderSigBlock(p_counselor.title, p_counselor.name, p_counselor.nip, rightX, true);
-        }
-        return doc;
+        return tutupLaporanPdf(doc, F, { settings, y: finalY, signOptions });
     };
 
     const handlePreview = () => {

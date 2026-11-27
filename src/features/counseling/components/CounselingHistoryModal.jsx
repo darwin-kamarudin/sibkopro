@@ -8,8 +8,14 @@ import {
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { formatIndoDate } from '../../../common/utils/helpers';
+import { JARAK } from '../../../common/pdf/pdfDokumen';
+import { createDokumen } from '../../../common/pdf/pdfKop';
+import { aturKop, tutupLaporanPdf, pastikanFont } from '../../reports/components/ReportShared';
+import { useModalCetakRoute } from '../../../common/hooks/useModalCetakRoute';
 
 const CounselingHistoryModal = ({ isOpen, onClose, student, journals, settings, onUpdateStudent }) => {
+    useModalCetakRoute(isOpen, onClose);
+    useEffect(() => { pastikanFont(settings); }, [settings?.kopFont]);
     const [previewUrl, setPreviewUrl] = useState(null);
     
     // --- OPSI CETAK DINAMIS ---
@@ -80,71 +86,30 @@ const CounselingHistoryModal = ({ isOpen, onClose, student, journals, settings, 
 
     // --- FUNGSI GENERATE PDF ---
     const createPDFDoc = () => {
-        // Logika Ukuran Kertas F4 (Folio: 215x330mm)
-        const format = paperSize === 'f4' ? [215, 330] : 'a4';
-
-        const doc = new jsPDF({
-            orientation: orientation,
-            unit: 'mm',
-            format: format
-        });
-        
-        doc.setFont('helvetica', 'normal');
+        const { doc, font: F } = createDokumen({ paper: paperSize, orientation, kopFont: settings?.kopFont });
         doc.setFontSize(11);
 
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
         const centerX = pageWidth / 2;
         
-        // 1. KOP SEKOLAH
-        let currentY = 20; 
-        if (showLetterhead) {
-            currentY = 12;
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(12);
-            doc.text((settings?.government || 'PEMERINTAH PROVINSI ...').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 6;
-            doc.text((settings?.department || 'DINAS PENDIDIKAN').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 7;
-            doc.setFont('helvetica', 'bold'); doc.setFontSize(16);
-            doc.text((settings?.name || 'NAMA SEKOLAH ANDA').toUpperCase(), centerX, currentY, { align: 'center' });
-            currentY += 6;
-            doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-            doc.text(settings?.address || 'Alamat Sekolah...', centerX, currentY, { align: 'center' });
-            if (settings?.address2) {
-                currentY += 5;
-                doc.setFont('helvetica', 'italic');
-                doc.text(settings?.address2, centerX, currentY, { align: 'center' });
-            }
-
-            // Logo Adjustment (Posisi dinamis berdasarkan orientasi)
-            const logoSize = 24; 
-            const logoY = 12;
-            const logoMargin = orientation === 'landscape' ? 20 : 12;
-
-            if (settings?.logo) { try { doc.addImage(settings.logo, 'PNG', logoMargin, logoY, logoSize, logoSize); } catch (e) {} }
-            if (settings?.logo2) { try { doc.addImage(settings.logo2, 'PNG', pageWidth - logoMargin - logoSize, logoY, logoSize, logoSize); } catch (e) {} }
-
-            currentY += 6;
-            doc.setLineWidth(0.5); doc.line(10, currentY, pageWidth - 10, currentY); doc.setLineWidth(0.1); 
-            currentY += 10;
-        } else {
-            currentY = 25; 
-        }
+        let currentY = aturKop(doc, F, settings, showLetterhead);
 
         // 2. JUDUL
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(F, 'bold');
         doc.setFontSize(12); 
         doc.text('LAPORAN RIWAYAT LAYANAN BIMBINGAN KONSELING', centerX, currentY, { align: 'center' });
-        doc.line(centerX - (doc.getTextWidth('LAPORAN RIWAYAT LAYANAN BIMBINGAN KONSELING')/2), currentY + 1, centerX + (doc.getTextWidth('LAPORAN RIWAYAT LAYANAN BIMBINGAN KONSELING')/2), currentY + 1);
+        
 
         // 3. IDENTITAS SISWA (Optimasi Lebar Kolom)
         currentY += 8;
         
+        const lebarInfo = doc.internal.pageSize.getWidth() - 28;
         const infoColStyles = {
-            0: { cellWidth: 32, fontStyle: 'bold' }, // Label Kiri (Cukup untuk Orang Tua)
-            1: { cellWidth: 50 }, // Value Kiri (Nama Siswa) - Dipersempit agar kanan luas
-            2: { cellWidth: 23, fontStyle: 'bold' }, // Label Kanan (Wali Kelas) - Dipersempit
-            3: { cellWidth: 'auto' } // Value Kanan (Nama Guru) - Otomatis sisa ruang yang luas
+            0: { cellWidth: lebarInfo * 0.20, fontStyle: 'bold' },
+            1: { cellWidth: lebarInfo * 0.30 },
+            2: { cellWidth: lebarInfo * 0.20, fontStyle: 'bold' },
+            3: { cellWidth: lebarInfo * 0.30 }
         };
 
         autoTable(doc, {
@@ -156,7 +121,7 @@ const CounselingHistoryModal = ({ isOpen, onClose, student, journals, settings, 
                 [`Semester/T.A`, `: ${settings?.semester || 'Ganjil'} / ${settings?.academicYear || ''}`, `Guru Wali`, `: ${student.guardianTeacher || '-'}`],
             ],
             theme: 'plain',
-            styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.5, overflow: 'visible' },
+            styles: { font: F, fontSize: 9, cellPadding: 1.5, overflow: 'ellipsize' },
             columnStyles: infoColStyles,
             margin: { left: 14, right: 14 }
         });
@@ -165,7 +130,7 @@ const CounselingHistoryModal = ({ isOpen, onClose, student, journals, settings, 
         currentY = doc.lastAutoTable.finalY + 10;
         
         if (privacyMode === 'mask') {
-            doc.setFontSize(9); doc.setFont('helvetica', 'italic'); doc.setTextColor(100);
+            doc.setFontSize(9); doc.setFont(F, 'italic'); doc.setTextColor(100);
             doc.text("*Topik layanan yang bersifat privasi disamarkan pada dokumen ini.", 14, currentY - 2);
             doc.setTextColor(0);
         }
@@ -206,8 +171,8 @@ const CounselingHistoryModal = ({ isOpen, onClose, student, journals, settings, 
             head: [tableColumn],
             body: tableRows,
             theme: 'grid',
-            headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', valign: 'middle', font: 'helvetica', fontSize: 10, lineWidth: 0.1, lineColor: [0,0,0], cellPadding: 2 },
-            styles: { font: 'helvetica', fontSize: 9, cellPadding: 1.5, valign: 'top', lineWidth: 0.1, lineColor: [0,0,0] },
+            headStyles: { fillColor: [240, 240, 240], textColor: [0, 0, 0], fontStyle: 'bold', halign: 'center', valign: 'middle', font: F, fontSize: 10, lineWidth: 0.1, lineColor: [0,0,0], cellPadding: 2 },
+            styles: { font: F, fontSize: 9, cellPadding: 1.5, valign: 'top', lineWidth: 0.1, lineColor: [0,0,0] },
             columnStyles: tableColStyles,
             didParseCell: function(data) {
                 if (data.section === 'body' && data.column.index === 3) {
@@ -221,105 +186,9 @@ const CounselingHistoryModal = ({ isOpen, onClose, student, journals, settings, 
         });
 
         // 7. TANDA TANGAN DINAMIS
-        let finalY = doc.lastAutoTable.finalY + 15;
-        if (finalY > pageHeight - 60) { doc.addPage(); finalY = 20; }
+        let finalY = doc.lastAutoTable.finalY + JARAK.tabelKeTtd;
 
-        const dateStr = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-        const city = settings?.city || 'Tempat';
-        doc.setFontSize(11); doc.setFont('helvetica', 'normal');
-
-        const leftX = 50; 
-        const rightX = pageWidth - 50; 
-        const centerXCoord = pageWidth / 2;
-
-        const renderSigBlock = (title, name, nip, xPos, isRightSide) => {
-            if (isRightSide) doc.text(`${city}, ${dateStr}`, xPos, finalY, { align: 'center' });
-            doc.text(title, xPos, finalY + 5, { align: 'center' });
-            doc.setFont('helvetica', 'bold');
-            doc.text(name, xPos, finalY + 30, { align: 'center' });
-            const nameWidth = doc.getTextWidth(name);
-            doc.setLineWidth(0.3); doc.line(xPos - (nameWidth/2) - 2, finalY + 31, xPos + (nameWidth/2) + 2, finalY + 31);
-            doc.setFont('helvetica', 'normal');
-            if(nip && nip !== '-') doc.text(`NIP. ${nip}`, xPos, finalY + 36, { align: 'center' });
-        };
-
-        const p_homeroom = { title: 'Wali Kelas', name: student.homeroomTeacher || '(................)', nip: homeroomNip || '-' };
-        const p_counselor = { title: 'Guru BK / Konselor', name: settings?.counselor || '(................)', nip: settings?.nipCounselor };
-        const p_vice = { title: 'Waka Kesiswaan', name: settings?.viceStudent || '(................)', nip: settings?.nipViceStudent };
-        const p_head = { title: 'Kepala Sekolah', name: settings?.headmaster || '(................)', nip: settings?.nipHeadmaster };
-
-        let row1_Left = null, row1_Right = null;
-        let row2_Left = null, row2_Right = null, row2_Center = null;
-
-        const hasHR = signOptions.homeroom;
-        const hasBK = signOptions.counselor;
-        const hasWK = signOptions.vicePrincipal;
-        const hasKS = signOptions.principal;
-
-        // --- LOGIKA POSISI TANDA TANGAN (SAMA DENGAN POIN) ---
-
-        // 1. SEMUA DIPILIH
-        if (hasHR && hasBK && hasWK && hasKS) {
-            row1_Left = p_homeroom;
-            row1_Right = p_counselor;
-            row2_Left = p_vice;
-            row2_Right = p_head;
-        }
-        // 2. Wali + BK + (Salah satu Atasan)
-        else if (hasHR && hasBK && (hasKS || hasWK)) {
-            row1_Left = p_homeroom;
-            row1_Right = p_counselor;
-            row2_Center = hasKS ? p_head : p_vice;
-        }
-        // 3. Hanya Wali + BK
-        else if (hasHR && hasBK) {
-            row1_Left = p_homeroom;
-            row1_Right = p_counselor;
-        }
-        // 4. BK + (Kepsek ATAU Waka) -> TANPA Wali Kelas
-        // Permintaan: Kepsek di kiri (Mengetahui), BK di kanan
-        else if (hasBK && !hasHR && (hasKS || hasWK)) {
-            row1_Left = hasKS ? p_head : p_vice; 
-            row1_Right = p_counselor;           
-        }
-        // 5. Hanya BK
-        else if (hasBK && !hasHR && !hasWK && !hasKS) {
-            row1_Right = p_counselor;
-        }
-        // Fallback
-        else {
-            if (hasHR && !hasBK) row1_Right = p_homeroom;
-            else if (hasHR && (hasKS || hasWK)) {
-                row1_Left = p_homeroom;
-                row1_Right = hasKS ? p_head : p_vice;
-            }
-        }
-
-        // --- RENDER LOGIC ---
-        const isApprover = (obj) => obj === p_head || obj === p_vice;
-
-        if (row1_Left) {
-            if (isApprover(row1_Left)) {
-                doc.text("Mengetahui,", leftX, finalY, { align: 'center' });
-            }
-            renderSigBlock(row1_Left.title, row1_Left.name, row1_Left.nip, leftX, false);
-        }
-        if (row1_Right) {
-            renderSigBlock(row1_Right.title, row1_Right.name, row1_Right.nip, rightX, true);
-        }
-
-        if (row2_Left || row2_Right || row2_Center) {
-            finalY += 45; 
-            doc.text("Mengetahui,", centerXCoord, finalY - 5, { align: 'center' });
-            if (row2_Center) {
-                renderSigBlock(row2_Center.title, row2_Center.name, row2_Center.nip, centerXCoord, false);
-            } else {
-                if (row2_Left) renderSigBlock(row2_Left.title, row2_Left.name, row2_Left.nip, leftX, false);
-                if (row2_Right) renderSigBlock(row2_Right.title, row2_Right.name, row2_Right.nip, rightX, false);
-            }
-        }
-
-        return doc;
+        return tutupLaporanPdf(doc, F, { settings, y: finalY, signOptions });
     };
 
     const handlePreview = () => { try { const doc = createPDFDoc(); setPreviewUrl(URL.createObjectURL(doc.output('blob'))); } catch (error) { alert(`Gagal preview: ${error.message}`); } };

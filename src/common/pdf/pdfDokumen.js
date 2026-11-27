@@ -1,7 +1,7 @@
 // Alur dokumen PDF SIBKO: kop -> judul -> isi -> blok TTD -> nomor halaman.
 // Semua dokumen cetak memakai alur ini agar kop, font, dan TTD seragam.
 import { createDokumen, drawKop } from './pdfKop';
-import { gambarTtd } from './ttdLayout';
+import { gambarTtd, tinggiTtd } from './ttdLayout';
 import { getPrintConfig, semuaPeople, teksTitimangsa } from './printConfig';
 
 // Jarak vertikal standar (mm). Dipakai semua dokumen agar tata letak proporsional.
@@ -34,8 +34,9 @@ export function tutupDokumen(ctx, { dipilih }) {
     const people = semuaPeople(settings, student, guruNama);
     let y = ctx.y + JARAK.ttdSetelahTabel;
     const ttdList = (dipilih || cfg.ttdDefault || []).filter((k) => k !== 'siswa' || cfg.siswaTtdAktif);
-    const butuhRuang = 90;
-    if (y + butuhRuang > H - 20 && (ttdList.length || cfg.titimangsaAktif)) { doc.addPage(); y = 20; }
+    const adaTitimangsa = !!teksTitimangsa(cfg) && ttdList.length > 0;
+    const butuhRuang = tinggiTtd(ttdList, adaTitimangsa) + 4;
+    if (ttdList.length && y + butuhRuang > H - 15) { doc.addPage(); y = 20; }
     gambarTtd(doc, font, { y, ML, MR, titimangsa: teksTitimangsa(cfg), dipilih: ttdList, people });
 
     const n = doc.getNumberOfPages();

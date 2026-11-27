@@ -1,7 +1,7 @@
 // src/common/config/appInfo.js
 export const APP_INFO = {
     name: 'SIBKO',
-    version: 'v0.0.3', // <-- Ubah versi aplikasi cukup di sini
+    version: 'v0.0.4', // <-- Ubah versi aplikasi cukup di sini
     developer: 'Darwin Kamarudin',
 };
 

@@ -9,7 +9,9 @@ import {
 import { ensureSignerNips } from '../../../common/utils/signers';
 import { formatIndoDate } from '../../../common/utils/helpers';
 import { inRange, normalizeRange, rangeLabel, rangeFileTag, PeriodRangePicker } from './PeriodRange';
-import { MONTH_NAMES, getAcademicPeriod } from './ReportShared';
+import { MONTH_NAMES, getAcademicPeriod, aturKop, tutupLaporanPdf } from './ReportShared';
+import { createDokumen } from '../../../common/pdf/pdfKop';
+import { JARAK } from '../../../common/pdf/pdfDokumen';
 
 // ============================================================================
 // HELPER PDF & KONTROL TOOLBAR BERSAMA (INTERNAL)
@@ -252,16 +254,16 @@ export const JournalReportModal = ({ isOpen, onClose, journals = [], rangeFrom, 
         .sort((a, b) => new Date(a.date) - new Date(b.date));
 
     const createPDFDoc = () => {
-        const doc = createBasePdf(paperSize, orientation);
+        const { doc, font: F } = createDokumen({ paper: paperSize, orientation, kopFont: settings?.kopFont });
         const centerX = doc.internal.pageSize.getWidth() / 2;
-        let currentY = renderPdfLetterhead(doc, settings, orientation, showLetterhead, true);
+        let currentY = aturKop(doc, F, settings, showLetterhead);
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(F, 'bold');
         doc.setFontSize(12);
         doc.text('JURNAL KEGIATAN BIMBINGAN DAN KONSELING', centerX, currentY, { align: 'center' });
-        doc.line(centerX - 45, currentY + 1, centerX + 45, currentY + 1);
+        
         currentY += 6;
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(F, 'normal');
         doc.setFontSize(10);
         doc.text(`Periode: ${periodText}  |  Semester: ${semester} ${academicYear}`, centerX, currentY, { align: 'center' });
 
@@ -310,12 +312,7 @@ export const JournalReportModal = ({ isOpen, onClose, journals = [], rangeFrom, 
             margin: { left: 14, right: 14 },
         });
 
-        renderPdfSignatures(doc, {
-            settings,
-            signOptions,
-            startY: doc.lastAutoTable.finalY + 10,
-        });
-        return doc;
+        return tutupLaporanPdf(doc, F, { settings, y: doc.lastAutoTable.finalY + JARAK.tabelKeTtd, signOptions });
     };
 
     const handlePreview = () => {
@@ -486,16 +483,16 @@ export const ClassReportModal = ({
     }, []);
 
     const createPDFDoc = () => {
-        const doc = createBasePdf(paperSize, orientation);
+        const { doc, font: F } = createDokumen({ paper: paperSize, orientation, kopFont: settings?.kopFont });
         const centerX = doc.internal.pageSize.getWidth() / 2;
-        let currentY = renderPdfLetterhead(doc, settings, orientation, showLetterhead, true);
+        let currentY = aturKop(doc, F, settings, showLetterhead);
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(F, 'bold');
         doc.setFontSize(12);
         doc.text('LAPORAN LAYANAN BIMBINGAN KLASIKAL', centerX, currentY, { align: 'center' });
-        doc.line(centerX - 45, currentY + 1, centerX + 45, currentY + 1);
+        
         currentY += 6;
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(F, 'normal');
         doc.setFontSize(10);
         doc.text(
             `Bulan: ${monthName} ${localYear} ${localFilterClass ? ` | Kelas: ${localFilterClass}` : ''} | Semester: ${semester} ${academicYear}`,
@@ -531,12 +528,7 @@ export const ClassReportModal = ({
             margin: { left: 14, right: 14 },
         });
 
-        renderPdfSignatures(doc, {
-            settings,
-            signOptions,
-            startY: doc.lastAutoTable.finalY + 10,
-        });
-        return doc;
+        return tutupLaporanPdf(doc, F, { settings, y: doc.lastAutoTable.finalY + JARAK.tabelKeTtd, signOptions });
     };
 
     const handlePreview = () => {
@@ -722,18 +714,18 @@ export const ServiceProofModal = ({ isOpen, onClose, journals = [], journalId, s
 
     const createPDFDoc = () => {
         if (!j) return new jsPDF();
-        const doc = createBasePdf(paperSize, orientation);
+        const { doc, font: F } = createDokumen({ paper: paperSize, orientation, kopFont: settings?.kopFont });
         const pageWidth = doc.internal.pageSize.getWidth();
         const centerX = pageWidth / 2;
-        let currentY = renderPdfLetterhead(doc, settings, orientation, showLetterhead, false);
+        let currentY = aturKop(doc, F, settings, showLetterhead);
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(F, 'bold');
         doc.setFontSize(12);
         doc.text('LAPORAN PELAKSANAAN LAYANAN (LPL)', centerX, currentY, { align: 'center' });
         currentY += 6;
         doc.text('BIMBINGAN DAN KONSELING', centerX, currentY, { align: 'center' });
         currentY += 6;
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(F, 'normal');
         doc.setFontSize(10);
         doc.text(`Semester: ${j.semester || '-'}  Tahun: ${j.academicYear || '-'}`, centerX, currentY, { align: 'center' });
         currentY += 10;
@@ -751,10 +743,10 @@ export const ServiceProofModal = ({ isOpen, onClose, journals = [], journalId, s
         };
 
         const addRow = (label, value) => {
-            doc.setFont('helvetica', 'bold');
+            doc.setFont(F, 'bold');
             doc.text(label, margin, currentY);
             doc.text(':', margin + labelWidth, currentY);
-            doc.setFont('helvetica', 'normal');
+            doc.setFont(F, 'normal');
             const lines = safeSplit(value, valueWidth);
             doc.text(lines, margin + labelWidth + colonWidth, currentY);
             currentY += lines.length * 6 + 2;
@@ -774,10 +766,10 @@ export const ServiceProofModal = ({ isOpen, onClose, journals = [], journalId, s
         doc.setLineDash([]);
         currentY += 8;
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(F, 'bold');
         doc.text('8. Evaluasi & Hasil:', margin, currentY);
         currentY += 6;
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(F, 'normal');
         doc.text('Proses:', margin + 5, currentY);
         const procLines = safeSplit(j.processEval, valueWidth - 5);
         doc.text(procLines, margin + 25, currentY);
@@ -788,21 +780,15 @@ export const ServiceProofModal = ({ isOpen, onClose, journals = [], journalId, s
         doc.text(resLines, margin + 25, currentY);
         currentY += resLines.length * 6 + 4;
 
-        doc.setFont('helvetica', 'bold');
+        doc.setFont(F, 'bold');
         doc.text('9. Tindak Lanjut:', margin, currentY);
         currentY += 6;
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(F, 'normal');
         const tlLines = safeSplit(j.followUp, contentWidth - 5);
         doc.text(tlLines, margin + 5, currentY);
         currentY += tlLines.length * 6 + 10;
 
-        renderPdfSignatures(doc, {
-            settings,
-            signOptions,
-            startY: currentY,
-            dateStr: formatIndoDate(j.date),
-        });
-        return doc;
+        return tutupLaporanPdf(doc, F, { settings, y: currentY, signOptions });
     };
 
     const handleDownload = () => {

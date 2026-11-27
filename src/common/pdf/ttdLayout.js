@@ -76,18 +76,26 @@ export function layoutTtd(dipilih = []) {
 }
 
 // Menggambar blok TTD ke dokumen. people: { key: { jabatan, nama, nip, adaNip } }
+// Tinggi (mm) blok TTD + titimangsa, agar halaman baru hanya dibuat bila benar-benar tidak muat
+export function tinggiTtd(dipilih = [], adaTitimangsa = false) {
+    const rows = layoutTtd(dipilih);
+    const blok = rows.reduce((a, r) => a + 40 + (r.label ? 5 : 0), 0);
+    return blok + (adaTitimangsa ? 6 : 0);
+}
+
 export function gambarTtd(doc, font, { y, ML, MR, titimangsa, dipilih, people }) {
     const pageW = doc.internal.pageSize.getWidth();
     const usable = pageW - ML - MR;
     const xAt = (f) => ML + usable * f;
     const rows = layoutTtd(dipilih);
 
+    // Titimangsa hanya ditampilkan bila ada blok TTD yang dipilih
+    if (!rows.length) return y;
     if (titimangsa) {
         doc.setFont(font, 'normal'); doc.setFontSize(10); doc.setTextColor(0);
         doc.text(titimangsa, xAt(0.75), y, { align: 'center' });
         y += 6;
     }
-    if (!rows.length) return y;
 
     const TINGGI_BLOK = 40;
     const JARAK_LABEL = 5;
